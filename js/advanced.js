@@ -1189,6 +1189,20 @@
     const legend=stickyHead&&stickyHead.previousElementSibling;
     const scroll=$('affiliate-grid-scroll');
     const detail=$('affiliate-product-detail');
+    // Header and body scroll in separate vertical regions; keep their horizontal
+    // positions mirrored so hour labels stay aligned with product columns.
+    if(stickyHead&&scroll&&!stickyHead.dataset.horizontalSync){
+      let syncing=false;
+      const mirrorScroll=(source,target)=>()=>{
+        if(syncing) return;
+        syncing=true;
+        target.scrollLeft=source.scrollLeft;
+        syncing=false;
+      };
+      stickyHead.addEventListener('scroll',mirrorScroll(stickyHead,scroll),{passive:true});
+      scroll.addEventListener('scroll',mirrorScroll(scroll,stickyHead),{passive:true});
+      stickyHead.dataset.horizontalSync='1';
+    }
     [stickyHead,legend,scroll,detail].forEach(el=>{if(el)el.style.display='';});
     const done=affiliateGridDoneData();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
@@ -1205,11 +1219,11 @@
     // Rebuild the original 30-day product/hour planner, preserving every saved completion.
     const headRow=document.createElement('tr');
     const dateHead=document.createElement('th'); dateHead.textContent='Tanggal';
-    dateHead.className='sticky left-0 z-30 min-w-[76px] border border-slate-700 px-1.5 py-1 text-left text-[10px] text-white';
+    dateHead.className='sticky left-0 z-30 min-w-[68px] w-[68px] border border-slate-700 px-1 py-1 text-left text-[9px] text-white'; dateHead.style.width='68px';
     dateHead.style.background='#244d35'; headRow.appendChild(dateHead);
     affiliateGridTimes.forEach(time=>{
       const th=document.createElement('th'); th.textContent=time;
-      th.className='min-w-[50px] border border-slate-700 px-0.5 py-1 text-[10px] text-white';
+      th.className='min-w-[42px] w-[42px] border border-slate-700 px-0 py-1 text-[9px] text-white'; th.style.width='42px';
       th.style.background='#244d35'; headRow.appendChild(th);
     });
     head.innerHTML=''; head.appendChild(headRow);
@@ -1220,7 +1234,7 @@
       const sequence=affiliateSequenceForDay(dayIndex);
       const tr=document.createElement('tr');
       const dateCell=document.createElement('th');
-      dateCell.className='sticky left-0 z-10 min-w-[76px] border border-slate-800 px-1.5 py-1 text-left text-[9px] leading-tight text-slate-200';
+      dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
       dateCell.style.background=dayIndex===0?'#14532d':'#1f2937';
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(dayIndex===0?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       tr.appendChild(dateCell);
@@ -1230,7 +1244,7 @@
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const td=document.createElement('td'); td.className='border border-slate-800 p-0';
         const cell=document.createElement('button'); cell.type='button';
-        cell.className='flex h-[38px] min-h-[38px] w-full min-w-[50px] items-center justify-center text-[10px] font-bold';
+        cell.className='flex h-[32px] min-h-[32px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
         cell.textContent=isDone?'✓ '+code:code;
         cell.style.background=isDone?'#1d4ed8':(window.__affiliateGridSelected&&window.__affiliateGridSelected.dateKey===dateKey&&window.__affiliateGridSelected.productCode===code?'#14532d':'#10251d');
         cell.style.color=isDone?'#fff':'#b7d7c5';
