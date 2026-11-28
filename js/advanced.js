@@ -1224,6 +1224,12 @@
   }
 
   function renderAffiliateSchedule() {
+    if(!document.getElementById('affiliate-grid-hide-scrollbar')) {
+      const style=document.createElement('style');
+      style.id='affiliate-grid-hide-scrollbar';
+      style.textContent='#affiliate-grid-scroll{scrollbar-width:none;-ms-overflow-style:none}#affiliate-grid-scroll::-webkit-scrollbar{display:none;width:0;height:0}';
+      document.head.appendChild(style);
+    }
     const head=$('affiliate-grid-head'), body=$('affiliate-grid-body');
     if(!head||!body) return;
     configureAffiliateSchedule();
