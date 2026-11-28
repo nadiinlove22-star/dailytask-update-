@@ -1484,7 +1484,6 @@
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
       meta.className = 'mt-1 text-[11px] text-slate-500';
-      const linkedCodes=[...new Set(Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([key])=>key.split('_').pop()))];
       const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
       const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
       const uploadCount=Object.keys(doneSlots).filter(key=>{
@@ -1509,7 +1508,7 @@
       }).length;
       const chars = (note.content || '').length;
       const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
-      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') : '');
+      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '');
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
