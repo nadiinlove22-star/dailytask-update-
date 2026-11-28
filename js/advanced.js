@@ -1320,7 +1320,7 @@
       if(dateKey===affiliateGridDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12))) tr.dataset.affiliateYesterday='true';
       if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
-      dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
+      dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-0.5 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
       dateCell.style.background=isToday?'#14532d':'#1f2937';
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       dateCell.style.cursor='pointer';
@@ -1333,7 +1333,7 @@
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const td=document.createElement('td'); td.className='border border-slate-800 p-0';
         const cell=document.createElement('button'); cell.type='button';
-        cell.className='flex h-[32px] min-h-[32px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
+        cell.className='flex h-[25px] min-h-[25px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
         cell.textContent=isDone?'✓ '+code:code;
         cell.style.background=isDone?'#1d4ed8':(window.__affiliateGridSelected&&window.__affiliateGridSelected.dateKey===dateKey&&window.__affiliateGridSelected.productCode===code?'#14532d':'#10251d');
         cell.style.color=isDone?'#fff':'#b7d7c5';
