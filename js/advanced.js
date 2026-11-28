@@ -1097,7 +1097,9 @@
       const toMin=value=>{const p=value.split(':').map(Number);return p[0]*60+p[1];};
       const gap=total>1?(toMin(end)-toMin(start))/(total-1):Infinity;
       const valid=toMin(end)>=toMin(start)&&gap>=60;
-      $('affiliate-settings-summary').textContent='Total '+total+' video per hari ('+products+' produk × '+videos+' video per produk). Urutan: '+(order==='alternating'?'selang-seling':'berkelompok')+'. Jam '+start+'–'+end+'. '+(valid?'Jarak antarupload sekitar '+Math.floor(gap/60)+' jam atau lebih.':'Rentang tidak cukup: jarak minimal 1 jam antarupload. Perlebar jam atau kurangi jumlah video.')+(alternatingUnavailable?' Mode selang-seling memerlukan minimal 3 produk.':'');
+      const previewTimes=Array.from({length:total},(_,i)=>{const m=toMin(start)+Math.round(((toMin(end)-toMin(start))*i)/Math.max(1,total-1));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');});
+      const previewCodes=order==='alternating'?Array.from({length:total},(_,i)=>String.fromCharCode(65+(i%products))):Array.from({length:total},(_,i)=>String.fromCharCode(65+Math.floor(i/videos)));
+      $('affiliate-settings-summary').textContent='Total '+total+' video per hari ('+products+' produk × '+videos+' video per produk). Urutan: '+(order==='alternating'?'selang-seling':'berkelompok')+'. Jam '+start+'–'+end+'. '+(valid?'Jarak antarupload sekitar '+Math.floor(gap/60)+' jam atau lebih.':'Rentang tidak cukup: jarak minimal 1 jam antarupload. Perlebar jam atau kurangi jumlah video.')+(alternatingUnavailable?' Mode selang-seling memerlukan minimal 3 produk.':'')+' Pratinjau: '+previewTimes.map((time,i)=>time+' '+previewCodes[i]).join(' · ');
     };
     launcher.addEventListener('click',()=>{const opening=panel.style.display==='none';if(opening){configureAffiliateSchedule();renderAffiliateSchedule();const current=affiliateScheduleSettings();$('affiliate-settings-order').value=current.orderMode==='alternating'?'alternating':'grouped';$('affiliate-settings-products').value=String(current.productsPerDay);$('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,current.videosPerDay)));}panel.style.display=opening?'block':'none';if(opening)updateSummary();});
     $('affiliate-settings-close').addEventListener('click',()=>{panel.style.display='none';});
@@ -1213,6 +1215,12 @@
       calendar.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><button id="affiliate-calendar-prev" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white" aria-label="Bulan sebelumnya">‹</button><div id="affiliate-calendar-month" class="text-sm font-bold text-white"></div><button id="affiliate-calendar-next" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white" aria-label="Bulan berikutnya">›</button></div><div class="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400"><span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span></div><div id="affiliate-calendar-days" class="mt-2 grid grid-cols-7 gap-1"></div><div id="affiliate-calendar-detail" class="mt-3 rounded-lg border border-slate-700 bg-slate-950/60 p-3"><p class="text-xs text-slate-400">Pilih tanggal untuk melihat jumlah video yang sudah di-upload.</p></div>';
       summary.after(calendar);
     }
+    let insights=$('affiliate-schedule-insights');
+    if(!insights){
+      insights=document.createElement('div');insights.id='affiliate-schedule-insights';
+      insights.className='mb-3 grid grid-cols-2 gap-2';
+      summary.after(insights);
+    }
     // Keep a rolling history window: 30 previous days, today, and 30 upcoming days.
     const stickyHead=head.closest('div');
     const legend=stickyHead&&stickyHead.previousElementSibling;
@@ -1237,6 +1245,15 @@
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
     summary.innerHTML='<span class="min-w-0"><span class="block text-[11px] text-emerald-200">Total video sudah di-upload</span><span class="mt-0.5 block text-2xl font-extrabold text-white tabular-nums">'+uploadedKeys.length+'</span><span class="mt-1 block text-[11px] text-slate-400">Akumulasi semua tanggal · ketuk untuk buka riwayat kalender</span></span><span class="ml-3 shrink-0 rounded-full bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Lihat kalender　⌄</span>';
+    const todayKey=affiliateGridDateKey(now);
+    const todayDone=Object.keys(done).filter(k=>k.startsWith(todayKey+'_')&&done[k]===true).length;
+    const targetToday=affiliateGridTimes.length;
+    const weekStart=new Date(now);weekStart.setDate(now.getDate()-6);
+    const weekDone=uploadedKeys.filter(k=>{const m=k.match(/^(\\d{4}-\\d{2}-\\d{2})_/);return m&&m[1]>=affiliateGridDateKey(weekStart)&&m[1]<=todayKey;}).length;
+    const weekTarget=targetToday*7;
+    const nextSlot=affiliateGridTimes.find(time=>time>String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')&&!done[todayKey+'_'+time]);
+    const todayPercent=targetToday?Math.min(100,Math.round(todayDone/targetToday*100)):0;
+    insights.innerHTML='<div class="col-span-2 rounded-xl border border-emerald-500/20 bg-slate-900/70 p-3"><div class="flex items-center justify-between text-xs"><span class="font-semibold text-slate-200">Progres hari ini</span><strong class="text-emerald-300 tabular-nums">'+todayDone+'/'+targetToday+' video · '+todayPercent+'%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full bg-emerald-500" style="width:'+todayPercent+'%"></div></div><p class="mt-2 text-[10px] text-slate-400">'+(nextSlot?'Slot berikutnya belum selesai: '+nextSlot:todayDone>=targetToday?'Target hari ini tercapai.':'Tidak ada slot berikutnya hari ini.')+'</p></div><div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] text-slate-400">7 hari terakhir</p><p class="mt-1 text-lg font-bold text-white tabular-nums">'+weekDone+'</p><p class="text-[10px] text-slate-400">video selesai</p></div><div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] text-slate-400">Target 7 hari*</p><p class="mt-1 text-lg font-bold text-white tabular-nums">'+weekTarget+'</p><p class="text-[10px] text-slate-400">berdasarkan setelan aktif</p></div>';
     const now=new Date(); now.setHours(12,0,0,0);
     const latestKey=validUploadKeys.map(m=>m[1]).sort().slice(-1)[0];
     const latestDate=latestKey?new Date(Number(latestKey.slice(0,4)),Number(latestKey.slice(5,7))-1,Number(latestKey.slice(8,10)),12):now;
@@ -1319,17 +1336,16 @@
       const dayNames=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
       const count=calendarCountForDate(selected);
       const detail=$('affiliate-calendar-detail');
-      detail.innerHTML='<div class="flex items-center justify-between gap-2"><div><p class="text-sm font-bold text-white">'+dayNames[date.getDay()]+', '+affiliateGridDateLabel(date)+'</p><p class="mt-1 text-xs text-emerald-300">'+count+' video sudah di-upload</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300">'+(count?'Ada aktivitas':'Belum ada upload')+'</span></div>';
-      const items=calendarUploadedKeys.filter(k=>k.startsWith(selected+'_')).sort();
-      if(items.length){
+      const plannedSequence=affiliateSequenceForDay(Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000)));
+      const plannedCount=plannedSequence.length, remaining=Math.max(0,plannedCount-count);
+      detail.innerHTML='<div class="flex items-center justify-between gap-2"><div><p class="text-sm font-bold text-white">'+dayNames[date.getDay()]+', '+affiliateGridDateLabel(date)+'</p><p class="mt-1 text-xs text-emerald-300">'+count+' dari '+plannedCount+' video selesai · '+remaining+' belum selesai</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300">'+(count?'Ada aktivitas':'Belum ada upload')+'</span></div>';
+      if(plannedCount){
         const list=document.createElement('div');list.className='mt-3 flex flex-wrap gap-2';
-        items.forEach(slotKey=>{
-          const time=slotKey.slice(selected.length+1);
-          const index=affiliateGridTimes.indexOf(time);
-          const seq=affiliateSequenceForDay(Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000)));
-          const itemKey=selected+'_'+time, savedCode=affiliateGridSlotProducts()[itemKey];
-          const code=savedCode||(index>=0?seq[index]||'—':'—');
-          const chip=document.createElement('span');chip.className='rounded-md border border-blue-500/40 bg-blue-600/20 px-2 py-1 text-xs font-semibold text-blue-200';chip.textContent='✓ '+time+' · '+code;
+        affiliateGridTimes.forEach((time,index)=>{
+          const itemKey=selected+'_'+time, isDone=calendarDone[itemKey]===true;
+          const code=(isDone&&affiliateGridSlotProducts()[itemKey])||plannedSequence[index]||'—';
+          const chip=document.createElement('span');chip.className='rounded-md border px-2 py-1 text-xs font-semibold '+(isDone?'border-blue-500/40 bg-blue-600/20 text-blue-200':'border-slate-600 bg-slate-800 text-slate-300');
+          chip.textContent=(isDone?'✓ ':'○ ')+time+' · '+code;
           list.appendChild(chip);
         });
         detail.appendChild(list);
