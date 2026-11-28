@@ -1254,7 +1254,7 @@
       chip.setAttribute('aria-pressed',item.done?'true':'false');
       chip.addEventListener('click',async()=>{
         const saved=await toggleAffiliateSlotDone(dateKey,item.time,productCode);
-        if(saved) showAffiliateProductTimes(dateKey,productCode);
+        if(saved) { showAffiliateProductTimes(dateKey,productCode); showAffiliateProductAssignment(dateKey,productCode); }
       });
       timesHost.appendChild(chip);
     });
