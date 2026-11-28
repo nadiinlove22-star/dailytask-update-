@@ -925,6 +925,8 @@
     return {
       productsPerDay:Math.max(1,Math.min(5,Number(raw.productsPerDay)||3)),
       videosPerDay:Math.max(1,Math.min(15,Number(raw.videosPerDay)||3)),
+      startTime:/^([01]\\d|2[0-3]):[0-5]\\d$/.test(raw.startTime||'')?raw.startTime:'07:00',
+      endTime:/^([01]\\d|2[0-3]):[0-5]\\d$/.test(raw.endTime||'')?raw.endTime:'21:00',
       orderMode:raw.orderMode==='grouped'?'grouped':'alternating'
     };
   }
@@ -988,8 +990,12 @@
     const videosPerProduct=Math.max(1,Math.min(5,settings.videosPerDay));
     const totalVideos=Math.min(15,products.length*videosPerProduct);
     affiliateGridBase=affiliateSequenceForDay(0);
+    const settings=affiliateScheduleSettings();
+    const start=settings.startTime.split(':').map(Number);
+    const end=settings.endTime.split(':').map(Number);
+    const startMinutes=start[0]*60+start[1], endMinutes=end[0]*60+end[1];
     affiliateGridTimes=Array.from({length:totalVideos},(_,i)=>{
-      const minutes=totalVideos===1?7*60:7*60+Math.round((14*60*i)/(totalVideos-1));
+      const minutes=totalVideos===1?startMinutes:startMinutes+Math.round(((endMinutes-startMinutes)*i)/(totalVideos-1));
       return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
     });
   }
@@ -999,10 +1005,20 @@
     const productsPerDay=Math.max(1,Math.min(5,Number(productsInput.value)||1));
     const maxVideosPerProduct=Math.max(1,Math.min(5,Math.floor(15/productsPerDay)));
     const videosPerDay=Math.max(1,Math.min(maxVideosPerProduct,Number(videosInput.value)||1));
+    const startTime=$('affiliate-settings-start')?.value||'07:00';
+    const endTime=$('affiliate-settings-end')?.value||'21:00';
+    const toMinutes=value=>{const p=value.split(':').map(Number);return p[0]*60+p[1];};
+    const totalVideos=productsPerDay*videosPerDay;
+    const interval=totalVideos>1?(toMinutes(endTime)-toMinutes(startTime))/(totalVideos-1):Infinity;
+    const summary=$('affiliate-settings-summary');
+    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime)||toMinutes(endTime)<toMinutes(startTime)||interval<60){
+      if(summary) summary.textContent='Rentang jam tidak valid. Atur jam akhir setelah jam mulai dan pastikan jarak setiap upload minimal 1 jam.';
+      return;
+    }
     if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return;
     const modeInput=$('affiliate-settings-order');
     const previousSettings=progressData.__affiliateScheduleSettings?{...progressData.__affiliateScheduleSettings}:null;
-    progressData.__affiliateScheduleSettings={productsPerDay,videosPerDay,orderMode:modeInput&&modeInput.value==='alternating'?'alternating':'grouped'};
+    progressData.__affiliateScheduleSettings={productsPerDay,videosPerDay,startTime,endTime,orderMode:modeInput&&modeInput.value==='alternating'?'alternating':'grouped'};
     configureAffiliateSchedule();
     const saved=typeof saveData==='function'?await saveData():false;
     if(saved!==true){
@@ -1015,6 +1031,8 @@
       if($('affiliate-settings-order')) $('affiliate-settings-order').value=previousSettings?.orderMode==='grouped'?'grouped':'alternating';
       if($('affiliate-settings-products')) $('affiliate-settings-products').value=String(previousSettings?.productsPerDay||3);
       if($('affiliate-settings-videos')) $('affiliate-settings-videos').value=String(previousSettings?.videosPerDay||3);
+      if($('affiliate-settings-start')) $('affiliate-settings-start').value=previousSettings?.startTime||'07:00';
+      if($('affiliate-settings-end')) $('affiliate-settings-end').value=previousSettings?.endTime||'21:00';
       return;
     }
     renderAffiliateSchedule();
@@ -1025,6 +1043,8 @@
     if($('affiliate-settings-order')) $('affiliate-settings-order').value=currentSettings.orderMode;
     if($('affiliate-settings-products')) $('affiliate-settings-products').value=String(currentSettings.productsPerDay);
     if($('affiliate-settings-videos')) $('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,currentSettings.videosPerDay)));
+    if($('affiliate-settings-start')) $('affiliate-settings-start').value=currentSettings.startTime;
+    if($('affiliate-settings-end')) $('affiliate-settings-end').value=currentSettings.endTime;
   }
   function ensureAffiliateScheduleSettingsUI() {
     const range=$('affiliate-grid-range');
@@ -1038,7 +1058,7 @@
     panel.id='affiliate-schedule-settings';
     panel.className='fixed bottom-40 right-4 z-50 w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-slate-700 bg-slate-950 p-4 shadow-2xl';
     panel.style.display='none';
-    panel.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><p class="text-sm font-bold text-slate-100">Pengaturan jadwal 30 hari</p><button id="affiliate-settings-close" type="button" class="rounded-lg px-2 py-1 text-lg text-slate-300" aria-label="Tutup pengaturan">×</button></div><div class="mb-2"><label class="text-xs text-slate-300">Urutan produk<select id="affiliate-settings-order" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="alternating">Selang-seling (A-B-C-D, lalu bergantian)</option><option value="grouped">Berkelompok (AAAA-BBBB-CCCC)</option></select></label></div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Produk per hari<select id="affiliate-settings-products" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 produk</option><option value="2">2 produk</option><option value="3">3 produk</option><option value="4">4 produk</option><option value="5">5 produk</option></select></label><label class="text-xs text-slate-300">Video per produk<select id="affiliate-settings-videos" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option><option value="4">4 video</option><option value="5">5 video</option></select></label></div><p id="affiliate-settings-summary" class="mt-3 text-xs leading-relaxed text-emerald-300"></p><p class="mt-2 text-[10px] leading-relaxed text-slate-400">Jadwal dimulai pukul 07.00 dan membagi waktu sampai 21.00. Ini rencana/pengingat di aplikasi, bukan unggah atau jeda otomatis di TikTok/Shopee.</p><button id="affiliate-settings-save" type="button" class="mt-3 w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white">Simpan pengaturan</button>';
+    panel.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><p class="text-sm font-bold text-slate-100">Pengaturan jadwal 30 hari</p><button id="affiliate-settings-close" type="button" class="rounded-lg px-2 py-1 text-lg text-slate-300" aria-label="Tutup pengaturan">×</button></div><div class="mb-2"><label class="text-xs text-slate-300">Urutan produk<select id="affiliate-settings-order" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="alternating">Selang-seling (A-B-C-D, lalu bergantian)</option><option value="grouped">Berkelompok (AAAA-BBBB-CCCC)</option></select></label></div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Produk per hari<select id="affiliate-settings-products" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 produk</option><option value="2">2 produk</option><option value="3">3 produk</option><option value="4">4 produk</option><option value="5">5 produk</option></select></label><label class="text-xs text-slate-300">Video per produk<select id="affiliate-settings-videos" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option><option value="4">4 video</option><option value="5">5 video</option></select></label></div><div class="mt-2 grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Jam mulai<input id="affiliate-settings-start" type="time" value="07:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label><label class="text-xs text-slate-300">Jam akhir<input id="affiliate-settings-end" type="time" value="21:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label></div><p id="affiliate-settings-summary" class="mt-3 text-xs leading-relaxed text-emerald-300"></p><p class="mt-2 text-[10px] leading-relaxed text-slate-400">Jadwal dimulai pukul 07.00 dan membagi waktu sampai 21.00. Ini rencana/pengingat di aplikasi, bukan unggah atau jeda otomatis di TikTok/Shopee.</p><button id="affiliate-settings-save" type="button" class="mt-3 w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white">Simpan pengaturan</button>';
     document.body.append(launcher,panel);
     // The schedule settings FAB must only appear while the Schedule tab is active.
     const syncScheduleFabVisibility=()=>{
@@ -1058,6 +1078,8 @@
     $('affiliate-settings-order').value=settings.orderMode==='alternating'?'alternating':'grouped';
     $('affiliate-settings-products').value=String(settings.productsPerDay);
     $('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,settings.videosPerDay)));
+    $('affiliate-settings-start').value=settings.startTime;
+    $('affiliate-settings-end').value=settings.endTime;
     const updateSummary=()=>{
       const products=Number($('affiliate-settings-products').value)||1;
       const orderSelect=$('affiliate-settings-order');
@@ -1071,19 +1093,26 @@
       Array.from(videoSelect.options).forEach(option=>{option.disabled=Number(option.value)>maxVideos;});
       if(Number(videoSelect.value)>maxVideos) videoSelect.value=String(maxVideos);
       const videos=Number(videoSelect.value)||1, total=products*videos;
-      $('affiliate-settings-summary').textContent='Total '+total+' video per hari ('+products+' produk × '+videos+' video per produk). Maksimal 15 video sehari. Urutan: '+(order==='alternating'?'selang-seling':'berkelompok')+'.'+(alternatingUnavailable?' Mode selang-seling memerlukan minimal 3 produk agar aturan jarak antarhari tetap terpenuhi.':'')+(total===15?' Jarak 1 jam.':total>=8?' Jarak sekitar 2 jam.':' Jarak lebih renggang sesuai jumlah video.');
+      const start=$('affiliate-settings-start').value||'07:00', end=$('affiliate-settings-end').value||'21:00';
+      const toMin=value=>{const p=value.split(':').map(Number);return p[0]*60+p[1];};
+      const gap=total>1?(toMin(end)-toMin(start))/(total-1):Infinity;
+      const valid=toMin(end)>=toMin(start)&&gap>=60;
+      $('affiliate-settings-summary').textContent='Total '+total+' video per hari ('+products+' produk × '+videos+' video per produk). Urutan: '+(order==='alternating'?'selang-seling':'berkelompok')+'. Jam '+start+'–'+end+'. '+(valid?'Jarak antarupload sekitar '+Math.floor(gap/60)+' jam atau lebih.':'Rentang tidak cukup: jarak minimal 1 jam antarupload. Perlebar jam atau kurangi jumlah video.')+(alternatingUnavailable?' Mode selang-seling memerlukan minimal 3 produk.':'');
     };
     launcher.addEventListener('click',()=>{const opening=panel.style.display==='none';if(opening){configureAffiliateSchedule();renderAffiliateSchedule();const current=affiliateScheduleSettings();$('affiliate-settings-order').value=current.orderMode==='alternating'?'alternating':'grouped';$('affiliate-settings-products').value=String(current.productsPerDay);$('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,current.videosPerDay)));}panel.style.display=opening?'block':'none';if(opening)updateSummary();});
     $('affiliate-settings-close').addEventListener('click',()=>{panel.style.display='none';});
     $('affiliate-settings-products').addEventListener('change',updateSummary);
     $('affiliate-settings-order').addEventListener('change',updateSummary);
     $('affiliate-settings-videos').addEventListener('change',updateSummary);
+    $('affiliate-settings-start').addEventListener('change',updateSummary);
+    $('affiliate-settings-end').addEventListener('change',updateSummary);
     $('affiliate-settings-save').addEventListener('click',saveAffiliateScheduleSettings);
     updateSummary();
   }
   function affiliateGridStartDate() {
     const d = new Date();
     d.setHours(12,0,0,0);
+    d.setDate(d.getDate()-30);
     return d;
   }
   function affiliateGridDateKey(d) {
@@ -1184,7 +1213,7 @@
       calendar.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><button id="affiliate-calendar-prev" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white" aria-label="Bulan sebelumnya">‹</button><div id="affiliate-calendar-month" class="text-sm font-bold text-white"></div><button id="affiliate-calendar-next" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white" aria-label="Bulan berikutnya">›</button></div><div class="grid grid-cols-7 gap-1 text-center text-[10px] text-slate-400"><span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span></div><div id="affiliate-calendar-days" class="mt-2 grid grid-cols-7 gap-1"></div><div id="affiliate-calendar-detail" class="mt-3 rounded-lg border border-slate-700 bg-slate-950/60 p-3"><p class="text-xs text-slate-400">Pilih tanggal untuk melihat jumlah video yang sudah di-upload.</p></div>';
       summary.after(calendar);
     }
-    // Keep the complete 30-day upload timetable visible below the summary/calendar.
+    // Keep a rolling history window: 30 previous days, today, and 30 upcoming days.
     const stickyHead=head.closest('div');
     const legend=stickyHead&&stickyHead.previousElementSibling;
     const scroll=$('affiliate-grid-scroll');
@@ -1228,15 +1257,17 @@
     });
     head.innerHTML=''; head.appendChild(headRow);
     body.innerHTML='';
-    for(let dayIndex=0;dayIndex<30;dayIndex++){
-      const date=new Date(now); date.setDate(now.getDate()+dayIndex);
+    const gridStart=affiliateGridStartDate();
+    for(let dayIndex=0;dayIndex<61;dayIndex++){
+      const date=new Date(gridStart); date.setDate(gridStart.getDate()+dayIndex);
+      const isToday=affiliateGridDateKey(date)===affiliateGridDateKey(now);
       const dateKey=affiliateGridDateKey(date);
       const sequence=affiliateSequenceForDay(dayIndex);
       const tr=document.createElement('tr');
       const dateCell=document.createElement('th');
       dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
-      dateCell.style.background=dayIndex===0?'#14532d':'#1f2937';
-      dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(dayIndex===0?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
+      dateCell.style.background=isToday?'#14532d':'#1f2937';
+      dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
       affiliateGridTimes.forEach((time,slot)=>{
