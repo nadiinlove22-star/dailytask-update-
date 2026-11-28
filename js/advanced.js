@@ -1183,6 +1183,32 @@
     });
   }
 
+  function affiliateGridProductNoteMap() {
+    if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return {};
+    if(!progressData.__affiliateGridProductNoteMap||typeof progressData.__affiliateGridProductNoteMap!=='object') progressData.__affiliateGridProductNoteMap={};
+    return progressData.__affiliateGridProductNoteMap;
+  }
+  function showAffiliateProductAssignment(productCode) {
+    const host=$('affiliate-product-detail-times');
+    if(!host) return;
+    const notes=getNotes(), mapping=affiliateGridProductNoteMap(), current=mapping[productCode]||'';
+    const wrap=document.createElement('div'); wrap.className='w-full rounded-lg border border-emerald-500/25 bg-slate-900/70 p-2';
+    const label=document.createElement('label'); label.className='mb-1 block text-xs font-semibold text-emerald-200'; label.textContent='Produk '+productCode+' ini produk apa?';
+    const select=document.createElement('select'); select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
+    const placeholder=document.createElement('option'); placeholder.value=''; placeholder.textContent='Pilih dari daftar Catatan'; select.appendChild(placeholder);
+    notes.forEach(note=>{const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);});
+    select.value=current;
+    const status=document.createElement('p'); status.className='mt-1 text-[10px] text-slate-400'; status.textContent=current?'Terhubung dengan produk di Catatan.':'Daftar diambil langsung dari tab Catatan.';
+    select.addEventListener('change',async()=>{
+      const previous=mapping[productCode]; if(select.value) mapping[productCode]=select.value; else delete mapping[productCode];
+      const saved=typeof saveData==='function'?await saveData():false;
+      if(saved!==true){if(previous)mapping[productCode]=previous;else delete mapping[productCode];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
+      status.textContent=select.value?'Tersimpan: '+(notes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
+      renderNotes();
+    });
+    wrap.append(label,select,status); host.prepend(wrap);
+  }
+
   function showAffiliateProductTimes(dateKey, productCode) {
     const title=$('affiliate-product-detail-title'), timesHost=$('affiliate-product-detail-times');
     if(!title||!timesHost) return;
@@ -1339,11 +1365,7 @@
         cell.style.color=isDone?'#fff':'#b7d7c5';
         cell.setAttribute('aria-pressed',isDone?'true':'false');
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
-        cell.addEventListener('click',async()=>{
-          window.__affiliateGridSelected={dateKey,productCode:code};
-          const saved=await toggleAffiliateSlotDone(dateKey,time,code);
-          if(saved) showAffiliateProductTimes(dateKey,code);
-        });
+        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code};showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(code);});
         td.appendChild(cell); tr.appendChild(td);
       });
       body.appendChild(tr);
@@ -1449,9 +1471,12 @@
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
       meta.className = 'mt-1 text-[11px] text-slate-500';
+      const linkedCodes=Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([code])=>code);
+      const doneSlots=affiliateGridDoneData(), slotProducts=affiliateGridSlotProducts();
+      const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&linkedCodes.includes(slotProducts[key])).length;
       const chars = (note.content || '').length;
       const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
-      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '');
+      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') + ' · ' + uploadCount + ' video di-upload' : '');
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
