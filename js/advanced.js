@@ -925,8 +925,8 @@
     return {
       productsPerDay:Math.max(1,Math.min(5,Number(raw.productsPerDay)||3)),
       videosPerDay:Math.max(1,Math.min(15,Number(raw.videosPerDay)||3)),
-      startTime:/^([01]\\d|2[0-3]):[0-5]\\d$/.test(raw.startTime||'')?raw.startTime:'07:00',
-      endTime:/^([01]\\d|2[0-3]):[0-5]\\d$/.test(raw.endTime||'')?raw.endTime:'21:00',
+      startTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.startTime||'')?raw.startTime:'07:00',
+      endTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(raw.endTime||'')?raw.endTime:'21:00',
       orderMode:raw.orderMode==='grouped'?'grouped':'alternating'
     };
   }
@@ -990,9 +990,9 @@
     const videosPerProduct=Math.max(1,Math.min(5,settings.videosPerDay));
     const totalVideos=Math.min(15,products.length*videosPerProduct);
     affiliateGridBase=affiliateSequenceForDay(0);
-    const settings=affiliateScheduleSettings();
-    const start=settings.startTime.split(':').map(Number);
-    const end=settings.endTime.split(':').map(Number);
+    const scheduleSettings=affiliateScheduleSettings();
+    const start=scheduleSettings.startTime.split(':').map(Number);
+    const end=scheduleSettings.endTime.split(':').map(Number);
     const startMinutes=start[0]*60+start[1], endMinutes=end[0]*60+end[1];
     affiliateGridTimes=Array.from({length:totalVideos},(_,i)=>{
       const minutes=totalVideos===1?startMinutes:startMinutes+Math.round(((endMinutes-startMinutes)*i)/(totalVideos-1));
@@ -1011,7 +1011,7 @@
     const totalVideos=productsPerDay*videosPerDay;
     const interval=totalVideos>1?(toMinutes(endTime)-toMinutes(startTime))/(totalVideos-1):Infinity;
     const summary=$('affiliate-settings-summary');
-    if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime)||toMinutes(endTime)<toMinutes(startTime)||interval<60){
+    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)||toMinutes(endTime)<toMinutes(startTime)||interval<60){
       if(summary) summary.textContent='Rentang jam tidak valid. Atur jam akhir setelah jam mulai dan pastikan jarak setiap upload minimal 1 jam.';
       return;
     }
@@ -1058,7 +1058,7 @@
     panel.id='affiliate-schedule-settings';
     panel.className='fixed bottom-40 right-4 z-50 w-[min(340px,calc(100vw-2rem))] rounded-2xl border border-slate-700 bg-slate-950 p-4 shadow-2xl';
     panel.style.display='none';
-    panel.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><p class="text-sm font-bold text-slate-100">Pengaturan jadwal 30 hari</p><button id="affiliate-settings-close" type="button" class="rounded-lg px-2 py-1 text-lg text-slate-300" aria-label="Tutup pengaturan">×</button></div><div class="mb-2"><label class="text-xs text-slate-300">Urutan produk<select id="affiliate-settings-order" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="alternating">Selang-seling (A-B-C-D, lalu bergantian)</option><option value="grouped">Berkelompok (AAAA-BBBB-CCCC)</option></select></label></div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Produk per hari<select id="affiliate-settings-products" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 produk</option><option value="2">2 produk</option><option value="3">3 produk</option><option value="4">4 produk</option><option value="5">5 produk</option></select></label><label class="text-xs text-slate-300">Video per produk<select id="affiliate-settings-videos" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option><option value="4">4 video</option><option value="5">5 video</option></select></label></div><div class="mt-2 grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Jam mulai<input id="affiliate-settings-start" type="time" value="07:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label><label class="text-xs text-slate-300">Jam akhir<input id="affiliate-settings-end" type="time" value="21:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label></div><p id="affiliate-settings-summary" class="mt-3 text-xs leading-relaxed text-emerald-300"></p><p class="mt-2 text-[10px] leading-relaxed text-slate-400">Jadwal dimulai pukul 07.00 dan membagi waktu sampai 21.00. Ini rencana/pengingat di aplikasi, bukan unggah atau jeda otomatis di TikTok/Shopee.</p><button id="affiliate-settings-save" type="button" class="mt-3 w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white">Simpan pengaturan</button>';
+    panel.innerHTML='<div class="mb-3 flex items-center justify-between gap-2"><p class="text-sm font-bold text-slate-100">Pengaturan jadwal upload</p><button id="affiliate-settings-close" type="button" class="rounded-lg px-2 py-1 text-lg text-slate-300" aria-label="Tutup pengaturan">×</button></div><div class="mb-2"><label class="text-xs text-slate-300">Urutan produk<select id="affiliate-settings-order" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="alternating">Selang-seling (A-B-C-D, lalu bergantian)</option><option value="grouped">Berkelompok (AAAA-BBBB-CCCC)</option></select></label></div><div class="grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Produk per hari<select id="affiliate-settings-products" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 produk</option><option value="2">2 produk</option><option value="3">3 produk</option><option value="4">4 produk</option><option value="5">5 produk</option></select></label><label class="text-xs text-slate-300">Video per produk<select id="affiliate-settings-videos" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option><option value="4">4 video</option><option value="5">5 video</option></select></label></div><div class="mt-2 grid grid-cols-2 gap-2"><label class="text-xs text-slate-300">Jam mulai<input id="affiliate-settings-start" type="time" value="07:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label><label class="text-xs text-slate-300">Jam akhir<input id="affiliate-settings-end" type="time" value="21:00" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm"></label></div><p id="affiliate-settings-summary" class="mt-3 text-xs leading-relaxed text-emerald-300"></p><p class="mt-2 text-[10px] leading-relaxed text-slate-400">Jadwal dimulai pukul 07.00 dan membagi waktu sampai 21.00. Ini rencana/pengingat di aplikasi, bukan unggah atau jeda otomatis di TikTok/Shopee.</p><button id="affiliate-settings-save" type="button" class="mt-3 w-full rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white">Simpan pengaturan</button>';
     document.body.append(launcher,panel);
     // The schedule settings FAB must only appear while the Schedule tab is active.
     const syncScheduleFabVisibility=()=>{
@@ -1197,7 +1197,7 @@
     configureAffiliateSchedule();
     ensureAffiliateScheduleSettingsUI();
     const section=$('affiliate-grid-range').closest('section');
-    $('affiliate-grid-range').textContent='Kalender bulanan';
+    $('affiliate-grid-range').textContent='Riwayat & jadwal 30 hari';
     // Replace the dense timetable with a compact lifetime counter and a navigable monthly calendar.
     let summary=$('affiliate-upload-summary'), calendar=$('affiliate-upload-calendar');
     if(!summary){
