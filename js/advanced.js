@@ -1318,13 +1318,14 @@
     const done=affiliateGridDoneData();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
-    summary.innerHTML='<span class="min-w-0 flex-1"><span class="block text-[10px] text-emerald-200">Total video di-upload</span><span class="mt-0.5 block text-2xl font-extrabold text-white tabular-nums">'+uploadedKeys.length+'</span><span class="mt-0.5 block text-[9px] text-slate-400">Semua tanggal</span></span><span class="mx-2 h-9 w-px shrink-0 bg-slate-700"></span><span class="grid shrink-0 grid-cols-2 gap-x-3 text-center"><span><span class="block text-[9px] text-slate-400">7 hari terakhir</span><strong class="mt-0.5 block text-base font-bold text-white tabular-nums">'+weekDone+'</strong><span class="block text-[8px] text-slate-500">video</span></span><span><span class="block text-[9px] text-slate-400">Target 7 hari</span><strong class="mt-0.5 block text-base font-bold text-white tabular-nums">'+weekTarget+'</strong><span class="block text-[8px] text-slate-500">video</span></span></span><span class="ml-2 shrink-0 rounded-full bg-emerald-600 px-2 py-1.5 text-[9px] font-bold text-white">Kalender　⌄</span>';
+
     const todayKey=affiliateGridDateKey(now);
     const todayDone=Object.keys(done).filter(k=>k.startsWith(todayKey+'_')&&done[k]===true).length;
     const targetToday=affiliateGridTimes.length;
     const weekStart=new Date(now);weekStart.setDate(now.getDate()-6);
     const weekDone=uploadedKeys.filter(k=>{const m=k.match(/^(\d{4}-\d{2}-\d{2})_/);return m&&m[1]>=affiliateGridDateKey(weekStart)&&m[1]<=todayKey;}).length;
     const weekTarget=targetToday*7;
+    summary.innerHTML='<span class="min-w-0 flex-1"><span class="block text-[10px] text-emerald-200">Total video di-upload</span><span class="mt-0.5 block text-2xl font-extrabold text-white tabular-nums">'+uploadedKeys.length+'</span><span class="mt-0.5 block text-[9px] text-slate-400">Semua tanggal</span></span><span class="mx-2 h-9 w-px shrink-0 bg-slate-700"></span><span class="grid shrink-0 grid-cols-2 gap-x-3 text-center"><span><span class="block text-[9px] text-slate-400">7 hari terakhir</span><strong class="mt-0.5 block text-base font-bold text-white tabular-nums">'+weekDone+'</strong><span class="block text-[8px] text-slate-500">video</span></span><span><span class="block text-[9px] text-slate-400">Target 7 hari</span><strong class="mt-0.5 block text-base font-bold text-white tabular-nums">'+weekTarget+'</strong><span class="block text-[8px] text-slate-500">video</span></span></span><span class="ml-2 shrink-0 rounded-full bg-emerald-600 px-2 py-1.5 text-[9px] font-bold text-white">Kalender　⌄</span>';
     const nextSlot=affiliateGridTimes.find(time=>time>String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')&&!done[todayKey+'_'+time]);
     const todayPercent=targetToday?Math.min(100,Math.round(todayDone/targetToday*100)):0;
     insights.className='mb-2 grid grid-cols-1 gap-1';
