@@ -1489,7 +1489,7 @@
       const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&String(slotNoteIds[key]||'')===String(note.id)).length;
       const chars = (note.content || '').length;
       const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
-      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') + ' · ' + uploadCount + ' video di-upload' : '');
+      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') : '');
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
@@ -1499,6 +1499,11 @@
       copy.textContent = 'Salin';
       copy.title = 'Salin seluruh isi catatan';
       copy.addEventListener('click', () => copyNote(note.id));
+      const counter = document.createElement('span');
+      counter.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-500/15 text-[11px] font-bold tabular-nums text-blue-300';
+      counter.textContent = String(uploadCount);
+      counter.title = uploadCount + ' video selesai di-upload dari jadwal';
+      counter.setAttribute('aria-label', uploadCount + ' video selesai di-upload');
       const edit = document.createElement('button');
       edit.type = 'button';
       edit.className = 'flex h-7 w-7 items-center justify-center rounded-lg bg-slate-800 text-[10px] text-slate-200 active:scale-95';
@@ -1535,7 +1540,7 @@
         makeMenuButton('🗑 Hapus', 'Hapus catatan', () => deleteNote(note.id), false)
       );
       more.append(summary, menu);
-      actions.append(edit, deleteButton, more, copy);
+      actions.append(counter, edit, deleteButton, more, copy);
       card.append(icon, main, actions);
       host.appendChild(card);
     });
