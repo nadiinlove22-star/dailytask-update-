@@ -66,7 +66,13 @@ async function handleAuthSubmit(event) {
             updateUserInfo();
             renderDaysBar();
             changeDay(selectedDay);
-            switchTab('tasks');
+            // Return to the tab the user was viewing before the login prompt.
+            let destinationTab = 'tasks';
+            try {
+                const candidate = localStorage.getItem('dailyTaskActiveTab');
+                if (['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
+            } catch (err) {}
+            switchTab(destinationTab);
         });
 
     } catch (err) {
