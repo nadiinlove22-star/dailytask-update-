@@ -1472,9 +1472,9 @@
     }
     notes.forEach((note, index) => {
       const card = document.createElement('section');
-      card.className = 'rounded-xl border border-slate-800 bg-slate-900/80 p-2 flex items-center gap-2 shadow-sm';
+      card.className = 'rounded-xl border border-slate-800 bg-slate-900/80 px-2 py-1 flex items-center gap-1.5 shadow-sm';
       const icon = document.createElement('div');
-      icon.className = 'shrink-0 flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-300 text-sm';
+      icon.className = 'shrink-0 flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-300 text-xs';
       icon.textContent = '🗒️';
       const main = document.createElement('div');
       main.className = 'flex-1 min-w-0';
@@ -1483,7 +1483,7 @@
       name.title = note.name || 'Catatan tanpa nama';
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
-      meta.className = 'mt-1 text-[11px] text-slate-500';
+      meta.className = 'mt-0.5 text-[10px] leading-tight text-slate-500';
       const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
       const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
       const uploadCount=Object.keys(doneSlots).filter(key=>{
@@ -1519,7 +1519,7 @@
       copy.title = 'Salin seluruh isi catatan';
       copy.addEventListener('click', () => copyNote(note.id));
       const counter = document.createElement('span');
-      counter.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-orange-500/40 bg-orange-500/20 text-[11px] font-bold tabular-nums text-orange-300';
+      counter.className = 'flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center px-0.5 text-[20px] leading-none font-extrabold tabular-nums text-orange-400';
       counter.textContent = String(uploadCount);
       counter.title = uploadCount + ' video selesai di-upload dari jadwal';
       counter.setAttribute('aria-label', uploadCount + ' video selesai di-upload');
