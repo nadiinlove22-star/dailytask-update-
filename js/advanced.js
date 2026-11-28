@@ -1213,7 +1213,7 @@
     select.addEventListener('change',async()=>{
       const previous=mapping[assignmentKey]; if(select.value) mapping[assignmentKey]=select.value; else delete mapping[assignmentKey];
       const saved=typeof saveData==='function'?await saveData():false;
-      if(saved!==true){if(previous)mapping[productCode]=previous;else delete mapping[productCode];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
+      if(saved!==true){if(previous)mapping[assignmentKey]=previous;else delete mapping[assignmentKey];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
       status.textContent=select.value?'Tersimpan: '+(notes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
       renderNotes();
     });
@@ -1486,7 +1486,21 @@
       meta.className = 'mt-1 text-[11px] text-slate-500';
       const linkedCodes=[...new Set(Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([key])=>key.split('_').pop()))];
       const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
-      const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&String(slotNoteIds[key]||'')===String(note.id)).length;
+      const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
+      const uploadCount=Object.keys(doneSlots).filter(key=>{
+        if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
+        if(String(slotNoteIds[key]||'')===String(note.id)) return true;
+        // Backfill completed slots that were checked before the Catatan product was linked.
+        const split=key.split('_'), dateKey=split[0], time=split[1];
+        const code=slotProducts[key];
+        if(code) return String(productAssignments[dateKey+'_'+code]||'')===String(note.id);
+        const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
+        const startDate=affiliateGridStartDate();
+        const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
+        const sequence=affiliateSequenceForDay(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
+        const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
+        return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
+      }).length;
       const chars = (note.content || '').length;
       const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
       meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') : '');
@@ -1500,7 +1514,7 @@
       copy.title = 'Salin seluruh isi catatan';
       copy.addEventListener('click', () => copyNote(note.id));
       const counter = document.createElement('span');
-      counter.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-500/15 text-[11px] font-bold tabular-nums text-blue-300';
+      counter.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-orange-500/40 bg-orange-500/20 text-[11px] font-bold tabular-nums text-orange-300';
       counter.textContent = String(uploadCount);
       counter.title = uploadCount + ' video selesai di-upload dari jadwal';
       counter.setAttribute('aria-label', uploadCount + ' video selesai di-upload');
