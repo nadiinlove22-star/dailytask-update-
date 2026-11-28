@@ -1250,7 +1250,7 @@
     const todayDone=Object.keys(done).filter(k=>k.startsWith(todayKey+'_')&&done[k]===true).length;
     const targetToday=affiliateGridTimes.length;
     const weekStart=new Date(now);weekStart.setDate(now.getDate()-6);
-    const weekDone=uploadedKeys.filter(k=>{const m=k.match(/^(\\d{4}-\\d{2}-\\d{2})_/);return m&&m[1]>=affiliateGridDateKey(weekStart)&&m[1]<=todayKey;}).length;
+    const weekDone=uploadedKeys.filter(k=>{const m=k.match(/^(\d{4}-\d{2}-\d{2})_/);return m&&m[1]>=affiliateGridDateKey(weekStart)&&m[1]<=todayKey;}).length;
     const weekTarget=targetToday*7;
     const nextSlot=affiliateGridTimes.find(time=>time>String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')&&!done[todayKey+'_'+time]);
     const todayPercent=targetToday?Math.min(100,Math.round(todayDone/targetToday*100)):0;
@@ -1281,6 +1281,7 @@
       const dateKey=affiliateGridDateKey(date);
       const sequence=affiliateSequenceForDay(dayIndex);
       const tr=document.createElement('tr');
+      if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
       dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
       dateCell.style.background=isToday?'#14532d':'#1f2937';
@@ -1307,7 +1308,11 @@
       });
       body.appendChild(tr);
     }
-    if(scroll) scroll.style.display='block';
+    if(scroll) {
+      scroll.style.display='block';
+      const todayRow=body.querySelector('[data-affiliate-today="true"]');
+      if(todayRow) scroll.scrollTop=Math.max(0,todayRow.offsetTop-scroll.offsetTop);
+    }
     const renderCalendar=()=>{
       // Do not rely on the upload snapshot captured during the initial page render.
       // Month navigation must reflect the complete, latest history for every date.
