@@ -1484,7 +1484,7 @@
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
       meta.className = 'mt-1 text-[11px] text-slate-500';
-      const linkedCodes=Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([code])=>code);
+      const linkedCodes=[...new Set(Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([key])=>key.split('_').pop()))];
       const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
       const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&String(slotNoteIds[key]||'')===String(note.id)).length;
       const chars = (note.content || '').length;
