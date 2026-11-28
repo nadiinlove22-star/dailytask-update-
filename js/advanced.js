@@ -1153,6 +1153,36 @@
     return true;
   }
 
+  function showAffiliateDayTimes(dateKey) {
+    const title=$('affiliate-product-detail-title'), timesHost=$('affiliate-product-detail-times');
+    if(!title||!timesHost) return;
+    const parts=dateKey.split('-').map(Number);
+    const d=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
+    const dayNames=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+    title.textContent='Semua jadwal · '+dayNames[d.getDay()]+', '+affiliateGridDateLabel(d);
+    timesHost.innerHTML='';
+    const dayIndex=Math.max(0,Math.floor((d.getTime()-affiliateGridStartDate().getTime())/86400000));
+    const sequence=affiliateSequenceForDay(dayIndex);
+    const done=affiliateGridDoneData(), savedProducts=affiliateGridSlotProducts();
+    affiliateGridTimes.forEach((time,slot)=>{
+      const itemKey=dateKey+'_'+time, code=(done[itemKey]===true&&savedProducts[itemKey])||sequence[slot]||'—';
+      const chip=document.createElement('button');
+      chip.type='button';
+      chip.className='rounded-md border px-3 py-2 text-sm font-bold transition-colors';
+      chip.style.borderColor=done[itemKey]===true?'#2563eb':'#0f766e';
+      chip.style.background=done[itemKey]===true?'#2563eb':'#064e3b';
+      chip.style.color='#ffffff';
+      chip.textContent=(done[itemKey]===true?'✓ ':'')+time+' · '+code;
+      chip.title=done[itemKey]===true?'Tandai belum selesai':'Tandai sudah upload';
+      chip.setAttribute('aria-pressed',done[itemKey]===true?'true':'false');
+      chip.addEventListener('click',async()=>{
+        const saved=await toggleAffiliateSlotDone(dateKey,time,code);
+        if(saved) showAffiliateDayTimes(dateKey);
+      });
+      timesHost.appendChild(chip);
+    });
+  }
+
   function showAffiliateProductTimes(dateKey, productCode) {
     const title=$('affiliate-product-detail-title'), timesHost=$('affiliate-product-detail-times');
     if(!title||!timesHost) return;
@@ -1287,6 +1317,9 @@
       dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
       dateCell.style.background=isToday?'#14532d':'#1f2937';
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
+      dateCell.style.cursor='pointer';
+      dateCell.title='Ketuk untuk melihat semua jam upload tanggal ini';
+      dateCell.addEventListener('click',()=>showAffiliateDayTimes(dateKey));
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
       affiliateGridTimes.forEach((time,slot)=>{
