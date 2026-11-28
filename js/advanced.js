@@ -1114,7 +1114,7 @@
   function affiliateGridStartDate() {
     const d = new Date();
     d.setHours(12,0,0,0);
-    d.setDate(d.getDate()-30);
+    d.setDate(d.getDate()-1);
     return d;
   }
   function affiliateGridDateKey(d) {
@@ -1275,7 +1275,7 @@
     head.innerHTML=''; head.appendChild(headRow);
     body.innerHTML='';
     const gridStart=affiliateGridStartDate();
-    for(let dayIndex=0;dayIndex<61;dayIndex++){
+    for(let dayIndex=0;dayIndex<7;dayIndex++){
       const date=new Date(gridStart); date.setDate(gridStart.getDate()+dayIndex);
       const isToday=affiliateGridDateKey(date)===affiliateGridDateKey(now);
       const dateKey=affiliateGridDateKey(date);
@@ -1311,16 +1311,11 @@
     }
     if(scroll) {
       scroll.style.display='block';
-      // First opening shows yesterday at the top and today immediately below.
-      // Previous dates remain accessible by scrolling upward.
-      if(!scroll.dataset.initialWindowPositioned) {
-        const yesterdayRow=body.querySelector('[data-affiliate-yesterday="true"]');
-        if(yesterdayRow) {
-          const top=yesterdayRow.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;
-          scroll.scrollTop=Math.max(0,top);
-        }
-        scroll.dataset.initialWindowPositioned='1';
-      }
+      // Exactly seven dates are rendered: yesterday first, today second.
+      // Vertical scrolling is disabled; horizontal scrolling remains available.
+      scroll.scrollTop=0;
+      scroll.style.overflowY='hidden';
+      scroll.style.overflowX='auto';
     }
     const renderCalendar=()=>{
       // Do not rely on the upload snapshot captured during the initial page render.
