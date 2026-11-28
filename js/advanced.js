@@ -1489,11 +1489,17 @@
       const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
       const uploadCount=Object.keys(doneSlots).filter(key=>{
         if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
-        if(String(slotNoteIds[key]||'')===String(note.id)) return true;
-        // Backfill completed slots that were checked before the Catatan product was linked.
+        // Prefer the date-specific product assignment over an old slot snapshot.
+        // This prevents a stale note ID (e.g. Wiper) from overriding today's A assignment.
         const split=key.split('_'), dateKey=split[0], time=split[1];
         const code=slotProducts[key];
-        if(code) return String(productAssignments[dateKey+'_'+code]||'')===String(note.id);
+        if(code) {
+          const assigned=productAssignments[dateKey+'_'+code];
+          if(assigned) return String(assigned)===String(note.id);
+          return String(slotNoteIds[key]||'')===String(note.id);
+        }
+        if(String(slotNoteIds[key]||'')===String(note.id)) return true;
+        // Backfill older completed slots that have no stored product code.
         const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
         const startDate=affiliateGridStartDate();
         const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
