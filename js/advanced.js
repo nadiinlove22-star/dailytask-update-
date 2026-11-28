@@ -1281,6 +1281,7 @@
       const dateKey=affiliateGridDateKey(date);
       const sequence=affiliateSequenceForDay(dayIndex);
       const tr=document.createElement('tr');
+      if(dateKey===affiliateGridDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12))) tr.dataset.affiliateYesterday='true';
       if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
       dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-1 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
@@ -1310,8 +1311,16 @@
     }
     if(scroll) {
       scroll.style.display='block';
-      const todayRow=body.querySelector('[data-affiliate-today="true"]');
-      if(todayRow) scroll.scrollTop=Math.max(0,todayRow.offsetTop-scroll.offsetTop);
+      // First opening shows yesterday at the top and today immediately below.
+      // Previous dates remain accessible by scrolling upward.
+      if(!scroll.dataset.initialWindowPositioned) {
+        const yesterdayRow=body.querySelector('[data-affiliate-yesterday="true"]');
+        if(yesterdayRow) {
+          const top=yesterdayRow.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;
+          scroll.scrollTop=Math.max(0,top);
+        }
+        scroll.dataset.initialWindowPositioned='1';
+      }
     }
     const renderCalendar=()=>{
       // Do not rely on the upload snapshot captured during the initial page render.
