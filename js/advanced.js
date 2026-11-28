@@ -1241,6 +1241,7 @@
       stickyHead.dataset.horizontalSync='1';
     }
     [stickyHead,legend,scroll,detail].forEach(el=>{if(el)el.style.display='';});
+    const now=new Date(); now.setHours(12,0,0,0);
     const done=affiliateGridDoneData();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
@@ -1254,7 +1255,6 @@
     const nextSlot=affiliateGridTimes.find(time=>time>String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')&&!done[todayKey+'_'+time]);
     const todayPercent=targetToday?Math.min(100,Math.round(todayDone/targetToday*100)):0;
     insights.innerHTML='<div class="col-span-2 rounded-xl border border-emerald-500/20 bg-slate-900/70 p-3"><div class="flex items-center justify-between text-xs"><span class="font-semibold text-slate-200">Progres hari ini</span><strong class="text-emerald-300 tabular-nums">'+todayDone+'/'+targetToday+' video · '+todayPercent+'%</strong></div><div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-700"><div class="h-full rounded-full bg-emerald-500" style="width:'+todayPercent+'%"></div></div><p class="mt-2 text-[10px] text-slate-400">'+(nextSlot?'Slot berikutnya belum selesai: '+nextSlot:todayDone>=targetToday?'Target hari ini tercapai.':'Tidak ada slot berikutnya hari ini.')+'</p></div><div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] text-slate-400">7 hari terakhir</p><p class="mt-1 text-lg font-bold text-white tabular-nums">'+weekDone+'</p><p class="text-[10px] text-slate-400">video selesai</p></div><div class="rounded-xl border border-slate-700 bg-slate-900/70 p-3"><p class="text-[10px] text-slate-400">Target 7 hari*</p><p class="mt-1 text-lg font-bold text-white tabular-nums">'+weekTarget+'</p><p class="text-[10px] text-slate-400">berdasarkan setelan aktif</p></div>';
-    const now=new Date(); now.setHours(12,0,0,0);
     const latestKey=validUploadKeys.map(m=>m[1]).sort().slice(-1)[0];
     const latestDate=latestKey?new Date(Number(latestKey.slice(0,4)),Number(latestKey.slice(5,7))-1,Number(latestKey.slice(8,10)),12):now;
     if(!window.__affiliateCalendarMonth) window.__affiliateCalendarMonth={year:latestDate.getFullYear(),month:latestDate.getMonth()};
