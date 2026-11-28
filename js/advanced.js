@@ -1134,16 +1134,26 @@
     if(!progressData.__affiliateGridSlotProducts||typeof progressData.__affiliateGridSlotProducts!=='object') progressData.__affiliateGridSlotProducts={};
     return progressData.__affiliateGridSlotProducts;
   }
+  function affiliateGridSlotNoteIds() {
+    if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return {};
+    if(!progressData.__affiliateGridSlotNoteIds||typeof progressData.__affiliateGridSlotNoteIds!=='object') progressData.__affiliateGridSlotNoteIds={};
+    return progressData.__affiliateGridSlotNoteIds;
+  }
   async function toggleAffiliateSlotDone(dateKey, time, productCode) {
     const itemKey=dateKey+'_'+time;
-    const state=affiliateGridDoneData(), products=affiliateGridSlotProducts();
-    const wasDone=state[itemKey]===true, previousProduct=products[itemKey];
-    if(wasDone) { delete state[itemKey]; delete products[itemKey]; }
-    else { state[itemKey]=true; if(['A','B','C','D','E'].includes(productCode)) products[itemKey]=productCode; }
+    const state=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds();
+    const wasDone=state[itemKey]===true, previousProduct=products[itemKey], previousNoteId=noteIds[itemKey];
+    if(wasDone) { delete state[itemKey]; delete products[itemKey]; delete noteIds[itemKey]; }
+    else {
+      state[itemKey]=true;
+      if(['A','B','C','D','E'].includes(productCode)) products[itemKey]=productCode;
+      const assignedNoteId=affiliateGridProductNoteMap()[productCode];
+      if(assignedNoteId) noteIds[itemKey]=String(assignedNoteId); else delete noteIds[itemKey];
+    }
     const saved=typeof saveData==='function'?await saveData():false;
     if(saved!==true){
-      if(wasDone){state[itemKey]=true;if(previousProduct)products[itemKey]=previousProduct;}
-      else {delete state[itemKey];delete products[itemKey];}
+      if(wasDone){state[itemKey]=true;if(previousProduct)products[itemKey]=previousProduct;if(previousNoteId)noteIds[itemKey]=previousNoteId;}
+      else {delete state[itemKey];delete products[itemKey];delete noteIds[itemKey];}
       renderAffiliateSchedule();
       const detail=$('affiliate-product-detail-title');
       if(detail) detail.textContent='Perubahan belum tersimpan ke cloud. Periksa koneksi/login lalu coba lagi.';
@@ -1362,11 +1372,13 @@
         const cell=document.createElement('button'); cell.type='button';
         cell.className='flex h-[25px] min-h-[25px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
         cell.textContent=isDone?'✓ '+code:code;
-        cell.style.background=isDone?'#1d4ed8':(window.__affiliateGridSelected&&window.__affiliateGridSelected.dateKey===dateKey&&window.__affiliateGridSelected.productCode===code?'#14532d':'#10251d');
+        const isSelected=!!(window.__affiliateGridSelected&&window.__affiliateGridSelected.itemKey===itemKey);
+        cell.style.background=isDone?'#1d4ed8':(isSelected?'#0f766e':'#10251d');
+        if(isSelected){cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';}
         cell.style.color=isDone?'#fff':'#b7d7c5';
         cell.setAttribute('aria-pressed',isDone?'true':'false');
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
-        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code};showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(code);});
+        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code,itemKey};renderAffiliateSchedule();showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(code);});
         td.appendChild(cell); tr.appendChild(td);
       });
       body.appendChild(tr);
@@ -1473,8 +1485,8 @@
       const meta = document.createElement('p');
       meta.className = 'mt-1 text-[11px] text-slate-500';
       const linkedCodes=Object.entries(affiliateGridProductNoteMap()).filter(([,noteId])=>String(noteId)===String(note.id)).map(([code])=>code);
-      const doneSlots=affiliateGridDoneData(), slotProducts=affiliateGridSlotProducts();
-      const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&linkedCodes.includes(slotProducts[key])).length;
+      const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
+      const uploadCount=Object.keys(doneSlots).filter(key=>doneSlots[key]===true&&String(slotNoteIds[key]||'')===String(note.id)).length;
       const chars = (note.content || '').length;
       const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
       meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '') + (linkedCodes.length ? ' · ' + linkedCodes.join('/') + ' · ' + uploadCount + ' video di-upload' : '');
