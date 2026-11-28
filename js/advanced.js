@@ -1147,7 +1147,7 @@
     else {
       state[itemKey]=true;
       if(['A','B','C','D','E'].includes(productCode)) products[itemKey]=productCode;
-      const assignedNoteId=affiliateGridProductNoteMap()[productCode];
+      const assignedNoteId=affiliateGridProductNoteMap()[dateKey+'_'+productCode];
       if(assignedNoteId) noteIds[itemKey]=String(assignedNoteId); else delete noteIds[itemKey];
     }
     const saved=typeof saveData==='function'?await saveData():false;
@@ -1199,10 +1199,10 @@
     if(!progressData.__affiliateGridProductNoteMap||typeof progressData.__affiliateGridProductNoteMap!=='object') progressData.__affiliateGridProductNoteMap={};
     return progressData.__affiliateGridProductNoteMap;
   }
-  function showAffiliateProductAssignment(productCode) {
+  function showAffiliateProductAssignment(dateKey, productCode) {
     const host=$('affiliate-product-detail-times');
     if(!host) return;
-    const notes=getNotes(), mapping=affiliateGridProductNoteMap(), current=mapping[productCode]||'';
+    const notes=getNotes(), mapping=affiliateGridProductNoteMap(), assignmentKey=dateKey+'_'+productCode, current=mapping[assignmentKey]||'';
     const wrap=document.createElement('div'); wrap.className='w-full rounded-lg border border-emerald-500/25 bg-slate-900/70 p-2';
     const label=document.createElement('label'); label.className='mb-1 block text-xs font-semibold text-emerald-200'; label.textContent='Produk '+productCode+' ini produk apa?';
     const select=document.createElement('select'); select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
@@ -1211,7 +1211,7 @@
     select.value=current;
     const status=document.createElement('p'); status.className='mt-1 text-[10px] text-slate-400'; status.textContent=current?'Terhubung dengan produk di Catatan.':'Daftar diambil langsung dari tab Catatan.';
     select.addEventListener('change',async()=>{
-      const previous=mapping[productCode]; if(select.value) mapping[productCode]=select.value; else delete mapping[productCode];
+      const previous=mapping[assignmentKey]; if(select.value) mapping[assignmentKey]=select.value; else delete mapping[assignmentKey];
       const saved=typeof saveData==='function'?await saveData():false;
       if(saved!==true){if(previous)mapping[productCode]=previous;else delete mapping[productCode];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
       status.textContent=select.value?'Tersimpan: '+(notes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
@@ -1378,7 +1378,7 @@
         cell.style.color=isDone?'#fff':'#b7d7c5';
         cell.setAttribute('aria-pressed',isDone?'true':'false');
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
-        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code,itemKey};renderAffiliateSchedule();showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(code);});
+        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code,itemKey};renderAffiliateSchedule();showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(dateKey,code);});
         td.appendChild(cell); tr.appendChild(td);
       });
       body.appendChild(tr);
