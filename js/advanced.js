@@ -1409,9 +1409,17 @@
     const gridStartDateForHeader=affiliateGridStartDate();
     const gridDates=Array.from({length:7},(_,dayIndex)=>{const date=new Date(gridStartDateForHeader);date.setDate(gridStartDateForHeader.getDate()+dayIndex);return affiliateGridDateKey(date);});
     const maxSlots=Math.max(0,...gridDates.map(key=>affiliateGridTimesForDate(key).length));
+    const dateColWidth=74;
+    const gridAvailableWidth=Math.max(320,(scroll&&scroll.clientWidth)||600);
+    const slotColWidth=Math.max(38,Math.floor((gridAvailableWidth-dateColWidth)/Math.max(1,maxSlots)));
+    const gridTableWidth=dateColWidth+(slotColWidth*maxSlots);
+    const headTable=$('affiliate-grid-head-table'), bodyTable=$('affiliate-grid-table');
+    [headTable,bodyTable].forEach(table=>{if(table){table.style.width=gridTableWidth+'px';table.style.minWidth=gridTableWidth+'px';table.style.maxWidth='none';}});
+    dateHead.style.width=dateColWidth+'px';dateHead.style.minWidth=dateColWidth+'px';dateHead.style.maxWidth=dateColWidth+'px';
+    dateHead.className='sticky left-0 z-30 border border-slate-700 px-1 py-1 text-left text-[10px] font-bold text-white';
     for(let slot=0;slot<maxSlots;slot++){
       const th=document.createElement('th'); th.textContent='Slot '+(slot+1);
-      th.className='min-w-[50px] w-[50px] border border-slate-700 px-0.5 py-1 text-[8px] text-white'; th.style.width='50px';
+      th.className='border border-slate-700 px-0 py-1 text-[10px] font-bold text-white'; th.style.width=slotColWidth+'px';th.style.minWidth=slotColWidth+'px';th.style.maxWidth=slotColWidth+'px';
       th.style.background='#244d35'; headRow.appendChild(th);
     }
     head.innerHTML=''; head.appendChild(headRow);
@@ -1426,7 +1434,7 @@
       if(dateKey===affiliateGridDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12))) tr.dataset.affiliateYesterday='true';
       if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
-      dateCell.className='sticky left-0 z-10 min-w-[68px] w-[68px] border border-slate-800 px-1 py-0.5 text-left text-[8px] leading-tight text-slate-200'; dateCell.style.width='68px';
+      dateCell.className='sticky left-0 z-10 border border-slate-800 px-1 py-1 text-left text-[9px] font-semibold leading-tight text-slate-200'; dateCell.style.width=dateColWidth+'px'; dateCell.style.minWidth=dateColWidth+'px'; dateCell.style.maxWidth=dateColWidth+'px';
       dateCell.style.background=isToday?'#14532d':'#1f2937';
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       dateCell.style.cursor='pointer';
@@ -1435,14 +1443,14 @@
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
       for(let slot=0;slot<maxSlots;slot++){
-        const td=document.createElement('td'); td.className='border border-slate-800 p-0';
+        const td=document.createElement('td'); td.className='border border-slate-800 p-0'; td.style.width=slotColWidth+'px'; td.style.minWidth=slotColWidth+'px'; td.style.maxWidth=slotColWidth+'px';
         const time=dayTimes[slot];
-        if(!time){td.className+=' bg-slate-950/40';td.style.minWidth='50px';td.style.width='50px';tr.appendChild(td);continue;}
+        if(!time){td.className+=' bg-slate-950/40';tr.appendChild(td);continue;}
         const itemKey=dateKey+'_'+time, isDone=done[itemKey]===true;
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const cell=document.createElement('button'); cell.type='button';
-        cell.className='flex h-[34px] min-h-[34px] w-[50px] min-w-[50px] flex-col items-center justify-center leading-tight';
-        cell.innerHTML='<span class="text-[8px] font-semibold text-white">'+time+'</span><span class="text-[10px] font-extrabold text-white">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
+        cell.className='flex h-[42px] min-h-[42px] w-full flex-col items-center justify-center leading-tight'; cell.style.width='100%'; cell.style.minWidth='0';
+        cell.innerHTML='<span class="text-[10px] font-bold text-white">'+time+'</span><span class="text-[12px] font-extrabold text-white">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
         const isSelected=!!(window.__affiliateGridSelected&&window.__affiliateGridSelected.itemKey===itemKey);
         cell.style.background=isDone?'#1d4ed8':(isSelected?'#0f766e':'#10251d');
         if(isSelected){cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';}
