@@ -1586,18 +1586,30 @@
         const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
         return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
       }).length;
-      const chars = (note.content || '').length;
-      const links = Math.max(0, ((note.content || '').split('http://').length - 1) + ((note.content || '').split('https://').length - 1));
-      meta.textContent = (chars ? chars.toLocaleString('id-ID') + ' karakter' : 'Belum ada isi') + (links ? ' · ' + links + '+ tautan' : '');
+      const captionText = note.caption !== undefined ? (note.caption || '') : (note.content || '');
+      const hashtagText = note.hashtags || '';
+      const linkText = note.link || '';
+      const chars = captionText.length + hashtagText.length;
+      meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (chars ? chars.toLocaleString('id-ID') + ' karakter caption' : 'Belum ada caption');
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
-      const copy = document.createElement('button');
-      copy.type = 'button';
-      copy.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-2 text-[10px] font-semibold text-emerald-300 active:scale-95';
-      copy.textContent = 'Salin';
-      copy.title = 'Salin seluruh isi catatan';
-      copy.addEventListener('click', () => copyNote(note.id));
+      const copyLink = document.createElement('button');
+      copyLink.type = 'button';
+      copyLink.className = 'h-7 rounded-lg bg-sky-500/10 border border-sky-500/20 px-1.5 text-[9px] font-semibold text-sky-300 active:scale-95';
+      copyLink.textContent = 'Link';
+      copyLink.title = 'Salin link saja';
+      copyLink.disabled = !linkText;
+      copyLink.classList.toggle('opacity-40', !linkText);
+      copyLink.addEventListener('click', () => copyNote(note.id, 'link'));
+      const copyCaption = document.createElement('button');
+      copyCaption.type = 'button';
+      copyCaption.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-1.5 text-[9px] font-semibold text-emerald-300 active:scale-95';
+      copyCaption.textContent = 'Caption';
+      copyCaption.title = 'Salin caption beserta hashtag';
+      copyCaption.disabled = !captionText.trim() && !hashtagText.trim();
+      copyCaption.classList.toggle('opacity-40', copyCaption.disabled);
+      copyCaption.addEventListener('click', () => copyNote(note.id, 'caption'));
       const counter = document.createElement('span');
       counter.className = 'flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center px-0.5 text-[20px] leading-none font-extrabold tabular-nums text-orange-400';
       counter.textContent = String(uploadCount);
@@ -1639,7 +1651,7 @@
         makeMenuButton('🗑 Hapus', 'Hapus catatan', () => deleteNote(note.id), false)
       );
       more.append(summary, menu);
-      actions.append(counter, edit, deleteButton, more, copy);
+      actions.append(counter, edit, deleteButton, more, copyLink, copyCaption);
       card.append(icon, main, actions);
       host.appendChild(card);
     });
@@ -1649,13 +1661,17 @@
     const modal = $('note-editor-modal');
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
+    const linkInput = $('note-editor-link');
+    const hashtagsInput = $('note-editor-hashtags');
     const title = $('note-editor-title');
     const error = $('note-editor-error');
     if (!modal || !nameInput || !contentInput) return;
     editingNoteId = note ? note.id : null;
     if (title) title.textContent = note ? 'Edit Catatan' : 'Tambah Catatan';
     nameInput.value = note ? (note.name || '') : '';
-    contentInput.value = note ? (note.content || '') : '';
+    contentInput.value = note ? (note.caption !== undefined ? (note.caption || '') : (note.content || '')) : '';
+    if (linkInput) linkInput.value = note ? (note.link || '') : '';
+    if (hashtagsInput) hashtagsInput.value = note ? (note.hashtags || '') : '';
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -1671,9 +1687,13 @@
   async function saveNoteEditor() {
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
+    const linkInput = $('note-editor-link');
+    const hashtagsInput = $('note-editor-hashtags');
     const error = $('note-editor-error');
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
+    const link = linkInput ? linkInput.value.trim() : '';
+    const hashtags = hashtagsInput ? hashtagsInput.value.trim() : '';
     if (!name) {
       if (error) { error.textContent = 'Nama catatan wajib diisi.'; error.classList.remove('hidden'); }
       return;
@@ -1681,9 +1701,9 @@
     const notes = getNotes();
     if (editingNoteId !== null) {
       const note = notes.find(n => String(n.id) === String(editingNoteId));
-      if (note) { note.name = name; note.content = content; }
+      if (note) { note.name = name; note.caption = content; note.hashtags = hashtags; note.link = link; }
     } else {
-      notes.push({ id: Date.now(), name, content });
+      notes.push({ id: Date.now(), name, link, caption: content, hashtags });
     }
     closeNoteEditor();
     await saveNotes();
@@ -1705,16 +1725,19 @@
   window.closeNoteEditor = closeNoteEditor;
   window.saveNoteEditor = saveNoteEditor;
 
-  async function copyNote(id) {
+  async function copyNote(id, type) {
     const index = getNotes().findIndex(n => String(n.id) === String(id));
     if (index < 0) return;
     const note = getNotes()[index];
+    const caption = note.caption !== undefined ? (note.caption || '') : (note.content || '');
+    const textToCopy = type === 'link' ? (note.link || '') : [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join('\n');
+    if (!textToCopy.trim()) { showNotesFeedback(type === 'link' ? 'Link belum diisi.' : 'Caption dan hashtag masih kosong.'); return; }
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(note.content || '');
+        await navigator.clipboard.writeText(textToCopy);
       } else {
         const area = document.createElement('textarea');
-        area.value = note.content || '';
+        area.value = textToCopy;
         area.style.position = 'fixed';
         area.style.opacity = '0';
         area.setAttribute('readonly', '');
@@ -1724,17 +1747,13 @@
         area.remove();
         if (!ok) throw new Error('copy failed');
       }
-
-      // Reorder only after the clipboard operation succeeds.
       const currentIndex = getNotes().findIndex(n => String(n.id) === String(id));
       if (currentIndex >= 0 && currentIndex < getNotes().length - 1) {
         const [copiedNote] = getNotes().splice(currentIndex, 1);
         getNotes().push(copiedNote);
         await saveNotes();
-        showNotesFeedback('"' + note.name + '" berhasil disalin dan dipindahkan ke paling bawah.');
-      } else {
-        showNotesFeedback('Isi catatan "' + note.name + '" berhasil disalin.');
       }
+      showNotesFeedback((type === 'link' ? 'Link' : 'Caption + hashtag') + ' "' + note.name + '" berhasil disalin.');
     } catch (_) {
       showNotesFeedback('Gagal menyalin. Catatan tidak dipindahkan. Periksa izin clipboard atau coba buka lewat browser.');
     }
