@@ -1131,6 +1131,7 @@
   }
   function affiliateGridMigrateCompletedDaySnapshots() {
     const snapshots=affiliateGridDaySchedules(), done=affiliateGridDoneData(), products=affiliateGridSlotProducts();
+    let changed=false;
     const grouped={};
     Object.keys(done).forEach(key=>{
       if(done[key]!==true) return;
@@ -1149,8 +1150,10 @@
       const evenlyCompleted=counts.length>0&&counts.every(count=>count===counts[0]);
       if(validCodes&&times.length>=3&&times.length<=15&&evenlyCompleted&&times[0]==='07:00'&&times[times.length-1]==='21:00'){
         snapshots[dateKey]={times,sequence,settings:{productsPerDay:codes.length,videosPerDay:counts[0],startTime:times[0],endTime:times[times.length-1],orderMode:'saved-history'}};
+        changed=true;
       }
     });
+    return changed;
   }
   function affiliateGridTimesForDate(dateKey) {
     const saved=affiliateGridDaySchedules()[dateKey];
@@ -1373,7 +1376,8 @@
     [stickyHead,legend,scroll,detail].forEach(el=>{if(el)el.style.display='';});
     const now=new Date(); now.setHours(12,0,0,0);
     const done=affiliateGridDoneData();
-    affiliateGridMigrateCompletedDaySnapshots();
+    const migratedSnapshots=affiliateGridMigrateCompletedDaySnapshots();
+    if(migratedSnapshots&&typeof saveData==='function') saveData();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
 
