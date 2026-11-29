@@ -1706,7 +1706,7 @@
     showNotesFeedback('Catatan berhasil disimpan.');
   }
   let notesFeedbackTimer = null;
-  function showNotesFeedback(message) {
+  function showNotesFeedback(message, success = false) {
     let el = $('notes-feedback-popup');
     if (!el) {
       el = document.createElement('div');
@@ -1732,7 +1732,7 @@
     }
     const body = $('notes-feedback-popup-message');
     const title = $('notes-feedback-popup-title');
-    const isCopySuccess = /berhasil disalin/i.test(message);
+    const isCopySuccess = success || /berhasil disalin/i.test(message);
     if (title) title.textContent = isCopySuccess ? 'Berhasil disalin' : 'Info Catatan';
     if (body) body.textContent = message;
     el.classList.remove('hidden');
@@ -1787,7 +1787,7 @@
         getNotes().push(copiedNote);
         await saveNotes();
       }
-      showNotesFeedback('Catatan "' + note.name + '" berhasil disalin terpisah: ' + entries.map(x => x.label).join(' dan ') + '.');
+      showNotesFeedback(note.name, true);
     } catch (_) {
       showNotesFeedback('Penyalinan tidak lengkap. Catatan tidak dipindahkan. Coba lagi dan periksa izin clipboard.');
     }
