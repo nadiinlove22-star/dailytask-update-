@@ -1586,8 +1586,12 @@
         const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
         return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
       }).length;
-      const captionText = (Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')]).filter(v => String(v || '').trim());
-      const linkText = note.link || '';
+      const rawCaptionValues = Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')];
+      const legacyRaw = String(note.caption !== undefined ? (note.caption || '') : (note.content || '')).trim();
+      const legacyUrls = legacyRaw.match(/https?:\/\/[^\s]+/g) || [];
+      const legacyIsLinkOnly = !note.link && !Array.isArray(note.captionVariations) && legacyUrls.length > 0 && legacyUrls.join('') === legacyRaw.replace(/\s+/g, '');
+      const captionText = rawCaptionValues.filter(v => String(v || '').trim()).filter(v => !(legacyIsLinkOnly && String(v).trim() === legacyRaw));
+      const linkText = note.link || (legacyIsLinkOnly ? legacyUrls.join('\n') : '');
       const chars = captionText.reduce((sum, value) => sum + String(value).length, 0);
       meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (captionText.length ? captionText.length + ' variasi caption' : 'Belum ada caption');
       main.append(name, meta);
