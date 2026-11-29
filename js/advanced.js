@@ -1442,7 +1442,7 @@
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const cell=document.createElement('button'); cell.type='button';
         cell.className='flex h-[34px] min-h-[34px] w-[50px] min-w-[50px] flex-col items-center justify-center leading-tight';
-        cell.innerHTML='<span class="text-[8px] font-medium opacity-80">'+time+'</span><span class="text-[10px] font-extrabold">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
+        cell.innerHTML='<span class="text-[8px] font-semibold text-white">'+time+'</span><span class="text-[10px] font-extrabold text-white">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
         const isSelected=!!(window.__affiliateGridSelected&&window.__affiliateGridSelected.itemKey===itemKey);
         cell.style.background=isDone?'#1d4ed8':(isSelected?'#0f766e':'#10251d');
         if(isSelected){cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';}
