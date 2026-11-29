@@ -1134,7 +1134,7 @@
     const grouped={};
     Object.keys(done).forEach(key=>{
       if(done[key]!==true) return;
-      const match=key.match(/^(\\d{4}-\\d{2}-\\d{2})_(\\d{2}:\\d{2})$/);
+      const match=key.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/);
       if(!match||snapshots[match[1]]) return;
       (grouped[match[1]]||(grouped[match[1]]=[])).push(match[2]);
     });
@@ -1402,7 +1402,10 @@
     const dateHead=document.createElement('th'); dateHead.textContent='Tanggal';
     dateHead.className='sticky left-0 z-30 min-w-[68px] w-[68px] border border-slate-700 px-1 py-1 text-left text-[9px] text-white'; dateHead.style.width='68px';
     dateHead.style.background='#244d35'; headRow.appendChild(dateHead);
-    affiliateGridTimes.forEach(time=>{
+    const gridStartDateForHeader=affiliateGridStartDate();
+    const gridDates=Array.from({length:7},(_,dayIndex)=>{const date=new Date(gridStartDateForHeader);date.setDate(gridStartDateForHeader.getDate()+dayIndex);return affiliateGridDateKey(date);});
+    const visibleTimes=Array.from(new Set(gridDates.flatMap(key=>affiliateGridTimesForDate(key)))).sort();
+    visibleTimes.forEach(time=>{
       const th=document.createElement('th'); th.textContent=time;
       th.className='min-w-[42px] w-[42px] border border-slate-700 px-0 py-1 text-[9px] text-white'; th.style.width='42px';
       th.style.background='#244d35'; headRow.appendChild(th);
@@ -1427,10 +1430,12 @@
       dateCell.addEventListener('click',()=>showAffiliateDayTimes(dateKey));
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
-      dayTimes.forEach((time,slot)=>{
+      const slotByTime=new Map(dayTimes.map((time,slot)=>[time,slot]));
+      visibleTimes.forEach(time=>{
+        const slot=slotByTime.get(time), td=document.createElement('td'); td.className='border border-slate-800 p-0';
+        if(slot===undefined){td.className+=' bg-slate-950/40';td.style.minWidth='42px';td.style.width='42px';tr.appendChild(td);return;}
         const itemKey=dateKey+'_'+time, isDone=done[itemKey]===true;
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
-        const td=document.createElement('td'); td.className='border border-slate-800 p-0';
         const cell=document.createElement('button'); cell.type='button';
         cell.className='flex h-[25px] min-h-[25px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
         cell.textContent=isDone?'✓ '+code:code;
