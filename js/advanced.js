@@ -1408,12 +1408,12 @@
     dateHead.style.background='#244d35'; headRow.appendChild(dateHead);
     const gridStartDateForHeader=affiliateGridStartDate();
     const gridDates=Array.from({length:7},(_,dayIndex)=>{const date=new Date(gridStartDateForHeader);date.setDate(gridStartDateForHeader.getDate()+dayIndex);return affiliateGridDateKey(date);});
-    const visibleTimes=Array.from(new Set(gridDates.flatMap(key=>affiliateGridTimesForDate(key)))).sort();
-    visibleTimes.forEach(time=>{
-      const th=document.createElement('th'); th.textContent=time;
-      th.className='min-w-[42px] w-[42px] border border-slate-700 px-0 py-1 text-[9px] text-white'; th.style.width='42px';
+    const maxSlots=Math.max(0,...gridDates.map(key=>affiliateGridTimesForDate(key).length));
+    for(let slot=0;slot<maxSlots;slot++){
+      const th=document.createElement('th'); th.textContent='Slot '+(slot+1);
+      th.className='min-w-[50px] w-[50px] border border-slate-700 px-0.5 py-1 text-[8px] text-white'; th.style.width='50px';
       th.style.background='#244d35'; headRow.appendChild(th);
-    });
+    }
     head.innerHTML=''; head.appendChild(headRow);
     body.innerHTML='';
     const gridStart=affiliateGridStartDate();
@@ -1434,15 +1434,15 @@
       dateCell.addEventListener('click',()=>showAffiliateDayTimes(dateKey));
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
-      const slotByTime=new Map(dayTimes.map((time,slot)=>[time,slot]));
-      visibleTimes.forEach(time=>{
-        const slot=slotByTime.get(time), td=document.createElement('td'); td.className='border border-slate-800 p-0';
-        if(slot===undefined){td.className+=' bg-slate-950/40';td.style.minWidth='42px';td.style.width='42px';tr.appendChild(td);return;}
+      for(let slot=0;slot<maxSlots;slot++){
+        const td=document.createElement('td'); td.className='border border-slate-800 p-0';
+        const time=dayTimes[slot];
+        if(!time){td.className+=' bg-slate-950/40';td.style.minWidth='50px';td.style.width='50px';tr.appendChild(td);continue;}
         const itemKey=dateKey+'_'+time, isDone=done[itemKey]===true;
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const cell=document.createElement('button'); cell.type='button';
-        cell.className='flex h-[25px] min-h-[25px] w-[42px] min-w-[42px] items-center justify-center text-[9px] font-bold';
-        cell.textContent=isDone?'✓ '+code:code;
+        cell.className='flex h-[34px] min-h-[34px] w-[50px] min-w-[50px] flex-col items-center justify-center leading-tight';
+        cell.innerHTML='<span class="text-[8px] font-medium opacity-80">'+time+'</span><span class="text-[10px] font-extrabold">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
         const isSelected=!!(window.__affiliateGridSelected&&window.__affiliateGridSelected.itemKey===itemKey);
         cell.style.background=isDone?'#1d4ed8':(isSelected?'#0f766e':'#10251d');
         if(isSelected){cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';}
@@ -1451,7 +1451,7 @@
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
         cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code,itemKey};renderAffiliateSchedule();showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(dateKey,code);});
         td.appendChild(cell); tr.appendChild(td);
-      });
+      }
       body.appendChild(tr);
     }
     if(scroll) {
