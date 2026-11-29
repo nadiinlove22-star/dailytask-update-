@@ -1018,6 +1018,7 @@
     if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return;
     const modeInput=$('affiliate-settings-order');
     const previousSettings=progressData.__affiliateScheduleSettings?{...progressData.__affiliateScheduleSettings}:null;
+    affiliateGridSnapshotPastDays(previousSettings);
     progressData.__affiliateScheduleSettings={productsPerDay,videosPerDay,startTime,endTime,orderMode:modeInput&&modeInput.value==='alternating'?'alternating':'grouped'};
     configureAffiliateSchedule();
     const saved=typeof saveData==='function'?await saveData():false;
@@ -1123,6 +1124,39 @@
   function affiliateGridDateLabel(d) {
     return d.toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit',year:'numeric'});
   }
+  function affiliateGridDaySchedules() {
+    if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return {};
+    if(!progressData.__affiliateGridDaySchedules||typeof progressData.__affiliateGridDaySchedules!=='object') progressData.__affiliateGridDaySchedules={};
+    return progressData.__affiliateGridDaySchedules;
+  }
+  function affiliateGridTimesForDate(dateKey) {
+    const saved=affiliateGridDaySchedules()[dateKey];
+    return saved&&Array.isArray(saved.times)&&saved.times.length?saved.times:affiliateGridTimes;
+  }
+  function affiliateGridSequenceForDate(dateKey, dayIndex) {
+    const saved=affiliateGridDaySchedules()[dateKey];
+    return saved&&Array.isArray(saved.sequence)&&saved.sequence.length?saved.sequence:affiliateSequenceForDay(dayIndex);
+  }
+  function affiliateGridSnapshotPastDays(previousSettings) {
+    if(!previousSettings) return;
+    const snapshots=affiliateGridDaySchedules();
+    const current=progressData.__affiliateScheduleSettings;
+    const today=new Date();today.setHours(12,0,0,0);
+    const todayKey=affiliateGridDateKey(today);
+    // Generate each past day's schedule using the settings that were active before this save.
+    progressData.__affiliateScheduleSettings={...previousSettings};
+    configureAffiliateSchedule();
+    const start=new Date(today);start.setDate(start.getDate()-30);
+    for(let offset=0;offset<30;offset++){
+      const date=new Date(start);date.setDate(start.getDate()+offset);
+      const key=affiliateGridDateKey(date);
+      if(key>=todayKey||snapshots[key]) continue;
+      const dayIndex=Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000));
+      snapshots[key]={times:affiliateGridTimes.slice(),sequence:affiliateSequenceForDay(dayIndex),settings:{...previousSettings}};
+    }
+    progressData.__affiliateScheduleSettings=current;
+    configureAffiliateSchedule();
+  }
   function affiliateGridDoneData() {
     if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return {};
     if(!progressData.__affiliateGridDone||typeof progressData.__affiliateGridDone!=='object') progressData.__affiliateGridDone={};
@@ -1173,9 +1207,9 @@
     title.textContent='Semua jadwal · '+dayNames[d.getDay()]+', '+affiliateGridDateLabel(d);
     timesHost.innerHTML='';
     const dayIndex=Math.max(0,Math.floor((d.getTime()-affiliateGridStartDate().getTime())/86400000));
-    const sequence=affiliateSequenceForDay(dayIndex);
+    const sequence=affiliateGridSequenceForDate(dateKey,dayIndex), dayTimes=affiliateGridTimesForDate(dateKey);
     const done=affiliateGridDoneData(), savedProducts=affiliateGridSlotProducts();
-    affiliateGridTimes.forEach((time,slot)=>{
+    dayTimes.forEach((time,slot)=>{
       const itemKey=dateKey+'_'+time, code=(done[itemKey]===true&&savedProducts[itemKey])||sequence[slot]||'—';
       const chip=document.createElement('button');
       chip.type='button';
@@ -1231,11 +1265,11 @@
     // Keep the selected product/date highlighted green until another cell is selected.
     window.__affiliateGridSelected={dateKey,productCode};
     const dayIndex=Math.max(0,Math.floor((d.getTime()-affiliateGridStartDate().getTime())/86400000));
-    const daySequence=affiliateSequenceForDay(dayIndex);
+    const daySequence=affiliateGridSequenceForDate(dateKey,dayIndex), dayTimes=affiliateGridTimesForDate(dateKey);
     const done=affiliateGridDoneData(), savedProducts=affiliateGridSlotProducts();
     const matching=[];
     daySequence.forEach((plannedCode,slot)=>{
-      const time=affiliateGridTimes[slot], itemKey=dateKey+'_'+time;
+      const time=dayTimes[slot], itemKey=dateKey+'_'+time;
       const code=done[itemKey]===true?(savedProducts[itemKey]||plannedCode):plannedCode;
       if(code===productCode) matching.push({time,done:done[itemKey]===true});
     });
@@ -1356,7 +1390,7 @@
       const date=new Date(gridStart); date.setDate(gridStart.getDate()+dayIndex);
       const isToday=affiliateGridDateKey(date)===affiliateGridDateKey(now);
       const dateKey=affiliateGridDateKey(date);
-      const sequence=affiliateSequenceForDay(dayIndex);
+      const sequence=affiliateGridSequenceForDate(dateKey,dayIndex), dayTimes=affiliateGridTimesForDate(dateKey);
       const tr=document.createElement('tr');
       if(dateKey===affiliateGridDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12))) tr.dataset.affiliateYesterday='true';
       if(isToday) tr.dataset.affiliateToday='true';
@@ -1369,7 +1403,7 @@
       dateCell.addEventListener('click',()=>showAffiliateDayTimes(dateKey));
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
-      affiliateGridTimes.forEach((time,slot)=>{
+      dayTimes.forEach((time,slot)=>{
         const itemKey=dateKey+'_'+time, isDone=done[itemKey]===true;
         const code=(isDone&&savedProducts[itemKey])||sequence[slot]||'—';
         const td=document.createElement('td'); td.className='border border-slate-800 p-0';
@@ -1423,12 +1457,13 @@
       const dayNames=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
       const count=calendarCountForDate(selected);
       const detail=$('affiliate-calendar-detail');
-      const plannedSequence=affiliateSequenceForDay(Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000)));
+      const selectedDayIndex=Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000));
+      const plannedSequence=affiliateGridSequenceForDate(selected,selectedDayIndex), plannedTimes=affiliateGridTimesForDate(selected);
       const plannedCount=plannedSequence.length, remaining=Math.max(0,plannedCount-count);
       detail.innerHTML='<div class="flex items-center justify-between gap-2"><div><p class="text-sm font-bold text-white">'+dayNames[date.getDay()]+', '+affiliateGridDateLabel(date)+'</p><p class="mt-1 text-xs text-emerald-300">'+count+' dari '+plannedCount+' video selesai · '+remaining+' belum selesai</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-300">'+(count?'Ada aktivitas':'Belum ada upload')+'</span></div>';
       if(plannedCount){
         const list=document.createElement('div');list.className='mt-3 flex flex-wrap gap-2';
-        affiliateGridTimes.forEach((time,index)=>{
+        plannedTimes.forEach((time,index)=>{
           const itemKey=selected+'_'+time, isDone=calendarDone[itemKey]===true;
           const code=(isDone&&affiliateGridSlotProducts()[itemKey])||plannedSequence[index]||'—';
           const chip=document.createElement('span');chip.className='rounded-md border px-2 py-1 text-xs font-semibold '+(isDone?'border-blue-500/40 bg-blue-600/20 text-blue-200':'border-slate-600 bg-slate-800 text-slate-300');
