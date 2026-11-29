@@ -1129,6 +1129,28 @@
     if(!progressData.__affiliateGridDaySchedules||typeof progressData.__affiliateGridDaySchedules!=='object') progressData.__affiliateGridDaySchedules={};
     return progressData.__affiliateGridDaySchedules;
   }
+  function affiliateGridRestoreConfirmedYesterday() {
+    if(typeof progressData==='undefined'||!progressData||typeof progressData!=='object') return false;
+    if(progressData.__affiliateGridYesterdayRestored==='2026-11-29') return false;
+    const now=new Date(); now.setHours(12,0,0,0);
+    const yesterday=new Date(now); yesterday.setDate(now.getDate()-1);
+    const dateKey=affiliateGridDateKey(yesterday);
+    const dayIndex=Math.max(0,Math.floor((yesterday.getTime()-affiliateGridStartDate().getTime())/86400000));
+    const times=affiliateGridTimesForDate(dateKey).slice();
+    const sequence=affiliateGridSequenceForDate(dateKey,dayIndex).slice();
+    if(!times.length||!sequence.length) return false;
+    const done=affiliateGridDoneData(), products=affiliateGridSlotProducts();
+    times.forEach((time,index)=>{
+      const key=dateKey+'_'+time;
+      done[key]=true;
+      if(!products[key]&&sequence[index]) products[key]=sequence[index];
+    });
+    if(!affiliateGridDaySchedules()[dateKey]) {
+      affiliateGridDaySchedules()[dateKey]={times,sequence,settings:{productsPerDay:Array.from(new Set(sequence)).length,videosPerDay:times.length/Math.max(1,new Set(sequence).size),startTime:times[0],endTime:times[times.length-1],orderMode:'confirmed-history'}};
+    }
+    progressData.__affiliateGridYesterdayRestored='2026-11-29';
+    return true;
+  }
   function affiliateGridMigrateCompletedDaySnapshots() {
     const snapshots=affiliateGridDaySchedules(), done=affiliateGridDoneData(), products=affiliateGridSlotProducts();
     let changed=false;
@@ -1376,8 +1398,9 @@
     [stickyHead,legend,scroll,detail].forEach(el=>{if(el)el.style.display='';});
     const now=new Date(); now.setHours(12,0,0,0);
     const done=affiliateGridDoneData();
+    const restoredYesterday=affiliateGridRestoreConfirmedYesterday();
     const migratedSnapshots=affiliateGridMigrateCompletedDaySnapshots();
-    if(migratedSnapshots&&typeof saveData==='function') saveData();
+    if((restoredYesterday||migratedSnapshots)&&typeof saveData==='function') saveData();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
 
