@@ -1203,17 +1203,29 @@
     const itemKey=dateKey+'_'+time;
     const state=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds();
     const wasDone=state[itemKey]===true, previousProduct=products[itemKey], previousNoteId=noteIds[itemKey];
+    let movedNote=null, previousNoteIndex=-1;
     if(wasDone) { delete state[itemKey]; delete products[itemKey]; delete noteIds[itemKey]; }
     else {
       state[itemKey]=true;
       if(['A','B','C','D','E'].includes(productCode)) products[itemKey]=productCode;
       const assignedNoteId=affiliateGridProductNoteMap()[dateKey+'_'+productCode];
-      if(assignedNoteId) noteIds[itemKey]=String(assignedNoteId); else delete noteIds[itemKey];
+      if(assignedNoteId) {
+        noteIds[itemKey]=String(assignedNoteId);
+        const notes=getNotes();
+        previousNoteIndex=notes.findIndex(note=>String(note.id)===String(assignedNoteId));
+        if(previousNoteIndex>0) {
+          movedNote=notes.splice(previousNoteIndex,1)[0];
+          notes.unshift(movedNote);
+        }
+      } else delete noteIds[itemKey];
     }
     const saved=typeof saveData==='function'?await saveData():false;
     if(saved!==true){
       if(wasDone){state[itemKey]=true;if(previousProduct)products[itemKey]=previousProduct;if(previousNoteId)noteIds[itemKey]=previousNoteId;}
-      else {delete state[itemKey];delete products[itemKey];delete noteIds[itemKey];}
+      else {
+        delete state[itemKey];delete products[itemKey];delete noteIds[itemKey];
+        if(movedNote){const notes=getNotes();notes.splice(Math.min(previousNoteIndex,notes.length),0,movedNote);}
+      }
       renderAffiliateSchedule();
       const detail=$('affiliate-product-detail-title');
       if(detail) detail.textContent='Perubahan belum tersimpan ke cloud. Periksa koneksi/login lalu coba lagi.';
