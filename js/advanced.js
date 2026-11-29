@@ -1586,10 +1586,10 @@
         const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
         return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
       }).length;
-      const captionText = note.caption !== undefined ? (note.caption || '') : (note.content || '');
+      const captionText = (Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')]).filter(v => String(v || '').trim());
       const linkText = note.link || '';
-      const chars = captionText.length + ((note.hashtags || '').length);
-      meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (chars ? chars.toLocaleString('id-ID') + ' karakter caption' : 'Belum ada caption');
+      const chars = captionText.reduce((sum, value) => sum + String(value).length, 0);
+      meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (captionText.length ? captionText.length + ' variasi caption' : 'Belum ada caption');
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
@@ -1597,8 +1597,8 @@
       copyAll.type = 'button';
       copyAll.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-2 text-[10px] font-semibold text-emerald-300 active:scale-95';
       copyAll.textContent = 'Salin';
-      copyAll.title = 'Salin link dan caption sekaligus';
-      copyAll.disabled = !linkText.trim() && !captionText.trim() && !(note.hashtags || '').trim();
+      copyAll.title = 'Salin link dan satu variasi caption secara acak';
+      copyAll.disabled = !linkText.trim() && !captionText.length;
       copyAll.classList.toggle('opacity-40', copyAll.disabled);
       copyAll.addEventListener('click', () => copyNote(note.id));
       const counter = document.createElement('span');
@@ -1652,6 +1652,7 @@
     const modal = $('note-editor-modal');
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
+    const variationInputs = [1, 2, 3].map(i => $('note-editor-content-' + i));
     const linkInput = $('note-editor-link');
     const title = $('note-editor-title');
     const error = $('note-editor-error');
@@ -1660,6 +1661,7 @@
     if (title) title.textContent = note ? 'Edit Catatan' : 'Tambah Catatan';
     nameInput.value = note ? (note.name || '') : '';
     let savedCaption = note ? (note.caption !== undefined ? (note.caption || '') : (note.content || '')) : '';
+    const savedVariations = note && Array.isArray(note.captionVariations) ? note.captionVariations : [];
     let savedLink = note ? (note.link || '') : '';
     if (note && !savedLink && savedCaption.trim()) {
       const extracted = savedCaption.match(/https?:\/\/[^\s]+/g) || [];
@@ -1668,7 +1670,10 @@
         savedCaption = '';
       }
     }
-    contentInput.value = [savedCaption.trim(), (note && note.hashtags || '').trim()].filter(Boolean).join(' ');
+    const legacyCaption = [savedCaption.trim(), (note && note.hashtags || '').trim()].filter(Boolean).join(' ');
+    const values = savedVariations.length ? savedVariations : [legacyCaption, '', ''];
+    contentInput.value = values[0] || '';
+    variationInputs.forEach((input, index) => { if (input) input.value = values[index] || ''; });
     if (linkInput) linkInput.value = savedLink;
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
     modal.classList.remove('hidden');
@@ -1689,6 +1694,7 @@
     const error = $('note-editor-error');
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
+    const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim());
     const link = linkInput ? linkInput.value.trim() : '';
     if (!name) {
       if (error) { error.textContent = 'Nama catatan wajib diisi.'; error.classList.remove('hidden'); }
@@ -1697,9 +1703,9 @@
     const notes = getNotes();
     if (editingNoteId !== null) {
       const note = notes.find(n => String(n.id) === String(editingNoteId));
-      if (note) { note.name = name; note.caption = content; note.content = content; note.link = link; delete note.hashtags; }
+      if (note) { note.name = name; note.captionVariations = captionVariations; note.caption = captionVariations[0]; note.content = captionVariations[0]; note.link = link; delete note.hashtags; }
     } else {
-      notes.push({ id: Date.now(), name, link, caption: content, content });
+      notes.push({ id: Date.now(), name, link, captionVariations, caption: captionVariations[0], content: captionVariations[0] });
     }
     closeNoteEditor();
     await saveNotes();
@@ -1756,12 +1762,14 @@
     const index = getNotes().findIndex(n => String(n.id) === String(id));
     if (index < 0) return;
     const note = getNotes()[index];
-    const caption = note.caption !== undefined ? (note.caption || '') : (note.content || '');
+    const legacyCaption = [note.caption !== undefined ? (note.caption || '') : (note.content || ''), (note.hashtags || '')].map(v => String(v).trim()).filter(Boolean).join(' ');
+    const variations = (Array.isArray(note.captionVariations) ? note.captionVariations : []).map(v => String(v || '').trim()).filter(Boolean);
+    const availableCaptions = variations.length ? variations : (legacyCaption ? [legacyCaption] : []);
+    const selectedCaption = availableCaptions.length ? availableCaptions[Math.floor(Math.random() * availableCaptions.length)] : '';
     const link = (note.link || '').trim();
-    const captionAndHashtags = [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join(' ');
     const entries = [];
     if (link) entries.push({ label: 'link', text: link });
-    if (captionAndHashtags) entries.push({ label: 'caption + hashtag', text: captionAndHashtags });
+    if (selectedCaption) entries.push({ label: 'caption + hashtag', text: selectedCaption });
     if (!entries.length) { showNotesFeedback('Link dan caption "' + note.name + '" masih kosong.'); return; }
     try {
       for (let i = 0; i < entries.length; i++) {
