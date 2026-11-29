@@ -1705,11 +1705,38 @@
     await saveNotes();
     showNotesFeedback('Catatan berhasil disimpan.');
   }
+  let notesFeedbackTimer = null;
   function showNotesFeedback(message) {
-    const el = $('notes-feedback');
-    if (!el) return;
-    el.textContent = message;
+    let el = $('notes-feedback-popup');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'notes-feedback-popup';
+      el.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 px-6';
+      el.style.pointerEvents = 'none';
+      const card = document.createElement('div');
+      card.className = 'w-full max-w-xs rounded-2xl border border-emerald-400/30 bg-slate-900 px-5 py-4 text-center shadow-2xl';
+      card.style.pointerEvents = 'auto';
+      const icon = document.createElement('div');
+      icon.className = 'mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-emerald-500/20 text-2xl text-emerald-300';
+      icon.textContent = '✓';
+      const title = document.createElement('div');
+      title.className = 'mb-1 text-base font-bold text-white';
+      title.textContent = 'Berhasil disalin';
+      const body = document.createElement('div');
+      body.id = 'notes-feedback-popup-message';
+      body.className = 'text-sm leading-relaxed text-slate-200';
+      card.append(icon, title, body);
+      el.appendChild(card);
+      document.body.appendChild(el);
+    }
+    const body = $('notes-feedback-popup-message');
+    if (body) body.textContent = message;
     el.classList.remove('hidden');
+    if (notesFeedbackTimer) clearTimeout(notesFeedbackTimer);
+    notesFeedbackTimer = setTimeout(() => {
+      el.classList.add('hidden');
+      notesFeedbackTimer = null;
+    }, 2400);
   }
   function addNote() { openNoteEditor(null); }
   function editNote(id) {
