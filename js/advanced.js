@@ -1593,22 +1593,14 @@
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
-      const copyLink = document.createElement('button');
-      copyLink.type = 'button';
-      copyLink.className = 'h-7 rounded-lg bg-sky-500/10 border border-sky-500/20 px-1.5 text-[9px] font-semibold text-sky-300 active:scale-95';
-      copyLink.textContent = 'Link';
-      copyLink.title = 'Salin link saja';
-      copyLink.disabled = !linkText;
-      copyLink.classList.toggle('opacity-40', !linkText);
-      copyLink.addEventListener('click', () => copyNote(note.id, 'link'));
-      const copyCaption = document.createElement('button');
-      copyCaption.type = 'button';
-      copyCaption.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-1.5 text-[9px] font-semibold text-emerald-300 active:scale-95';
-      copyCaption.textContent = 'Caption';
-      copyCaption.title = 'Salin caption beserta hashtag';
-      copyCaption.disabled = !captionText.trim() && !(note.hashtags || '').trim();
-      copyCaption.classList.toggle('opacity-40', copyCaption.disabled);
-      copyCaption.addEventListener('click', () => copyNote(note.id, 'caption'));
+      const copyAll = document.createElement('button');
+      copyAll.type = 'button';
+      copyAll.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-2 text-[10px] font-semibold text-emerald-300 active:scale-95';
+      copyAll.textContent = 'Salin';
+      copyAll.title = 'Salin link dan caption sekaligus';
+      copyAll.disabled = !linkText.trim() && !captionText.trim() && !(note.hashtags || '').trim();
+      copyAll.classList.toggle('opacity-40', copyAll.disabled);
+      copyAll.addEventListener('click', () => copyNote(note.id));
       const counter = document.createElement('span');
       counter.className = 'flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center px-0.5 text-[20px] leading-none font-extrabold tabular-nums text-orange-400';
       counter.textContent = String(uploadCount);
@@ -1650,7 +1642,7 @@
         makeMenuButton('🗑 Hapus', 'Hapus catatan', () => deleteNote(note.id), false)
       );
       more.append(summary, menu);
-      actions.append(counter, edit, deleteButton, more, copyLink, copyCaption);
+      actions.append(counter, edit, deleteButton, more, copyAll);
       card.append(icon, main, actions);
       host.appendChild(card);
     });
@@ -1729,13 +1721,16 @@
   window.closeNoteEditor = closeNoteEditor;
   window.saveNoteEditor = saveNoteEditor;
 
-  async function copyNote(id, type) {
+  async function copyNote(id) {
     const index = getNotes().findIndex(n => String(n.id) === String(id));
     if (index < 0) return;
     const note = getNotes()[index];
     const caption = note.caption !== undefined ? (note.caption || '') : (note.content || '');
-    const textToCopy = type === 'link' ? (note.link || '') : [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join(' ');
-    if (!textToCopy.trim()) { showNotesFeedback(type === 'link' ? 'Link belum diisi.' : 'Caption dan hashtag masih kosong.'); return; }
+    const link = (note.link || '').trim();
+    const captionAndHashtags = [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join(' ');
+    const parts = [link, captionAndHashtags].filter(Boolean);
+    if (!parts.length) { showNotesFeedback('Link dan caption "' + note.name + '" masih kosong.'); return; }
+    const textToCopy = parts.join('\n\n');
     try {
       if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(textToCopy);
@@ -1757,9 +1752,10 @@
         getNotes().push(copiedNote);
         await saveNotes();
       }
-      showNotesFeedback((type === 'link' ? 'Link' : 'Caption + hashtag') + ' "' + note.name + '" berhasil disalin.');
+      const copiedFields = [link ? 'link' : '', captionAndHashtags ? 'caption' : ''].filter(Boolean);
+      showNotesFeedback('Catatan "' + note.name + '" berhasil disalin: ' + copiedFields.join(' dan ') + '.');
     } catch (_) {
-      showNotesFeedback('Gagal menyalin. Catatan tidak dipindahkan. Periksa izin clipboard atau coba buka lewat browser.');
+      showNotesFeedback('Gagal menyalin link dan caption. Catatan tidak dipindahkan. Periksa izin clipboard atau coba buka lewat browser.');
     }
   }
   function moveNote(id, direction) {
