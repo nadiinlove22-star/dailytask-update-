@@ -1721,7 +1721,8 @@
       icon.textContent = '✓';
       const title = document.createElement('div');
       title.className = 'mb-1 text-base font-bold text-white';
-      title.textContent = 'Berhasil disalin';
+      title.id = 'notes-feedback-popup-title';
+      title.textContent = 'Info Catatan';
       const body = document.createElement('div');
       body.id = 'notes-feedback-popup-message';
       body.className = 'text-sm leading-relaxed text-slate-200';
@@ -1730,6 +1731,9 @@
       document.body.appendChild(el);
     }
     const body = $('notes-feedback-popup-message');
+    const title = $('notes-feedback-popup-title');
+    const isCopySuccess = /berhasil disalin/i.test(message);
+    if (title) title.textContent = isCopySuccess ? 'Berhasil disalin' : 'Info Catatan';
     if (body) body.textContent = message;
     el.classList.remove('hidden');
     if (notesFeedbackTimer) clearTimeout(notesFeedbackTimer);
