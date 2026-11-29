@@ -1593,7 +1593,8 @@
       const captionText = rawCaptionValues.filter(v => String(v || '').trim()).filter(v => !(legacyIsLinkOnly && String(v).trim() === legacyRaw));
       const linkText = note.link || (legacyIsLinkOnly ? legacyUrls.join('\n') : '');
       const chars = captionText.reduce((sum, value) => sum + String(value).length, 0);
-      meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (captionText.length ? captionText.length + ' variasi caption' : 'Belum ada caption');
+      const linkCount = String(linkText || '').trim() ? ((String(linkText).match(/https?:\/\/\S+/g) || []).length || 1) : 0;
+      meta.textContent = 'Link: ' + linkCount + ' · Caption: ' + captionText.length;
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
