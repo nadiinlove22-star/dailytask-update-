@@ -173,11 +173,11 @@
                     <label class="text-xs text-slate-300" for="note-editor-link">Link produk / video</label>
                     <input id="note-editor-link" type="url" placeholder="https://..." class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500">
                     <label class="text-xs font-semibold text-slate-300" for="note-editor-content">Caption + Hashtag — Variasi 1</label>
-                    <textarea id="note-editor-content" rows="3" placeholder="Tulis caption dan hashtag variasi pertama..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
+                    <textarea id="note-editor-content" maxlength="150" rows="3" placeholder="Tulis caption dan hashtag variasi pertama..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
                     <label class="text-xs font-semibold text-slate-300" for="note-editor-content-2">Caption + Hashtag — Variasi 2</label>
-                    <textarea id="note-editor-content-2" rows="3" placeholder="Tulis caption dan hashtag variasi kedua..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
+                    <textarea id="note-editor-content-2" maxlength="150" rows="3" placeholder="Tulis caption dan hashtag variasi kedua..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
                     <label class="text-xs font-semibold text-slate-300" for="note-editor-content-3">Caption + Hashtag — Variasi 3</label>
-                    <textarea id="note-editor-content-3" rows="3" placeholder="Tulis caption dan hashtag variasi ketiga..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
+                    <textarea id="note-editor-content-3" maxlength="150" rows="3" placeholder="Tulis caption dan hashtag variasi ketiga..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
                     <p id="note-editor-error" class="hidden text-xs text-rose-400"></p>
                     <div class="flex gap-2">
                         <button type="button" onclick="closeNoteEditor()" class="flex-1 rounded-lg bg-slate-800 py-2.5 text-sm text-slate-300">Batal</button>
@@ -436,7 +436,7 @@
 <script src="js/config.js?v=20261103-04"></script>
 <script src="js/storage.js?v=20261103-04"></script>
 <script src="js/ui.js?v=20261103-04"></script>
-<script src="js/advanced.js?v=20261130-10"></script>
+<script src="js/advanced.js?v=NaN"></script>
 <script src="js/app.js?v=20261027-57"></script>
 <script>
   if ('serviceWorker' in navigator) {
