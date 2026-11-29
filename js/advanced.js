@@ -1129,6 +1129,29 @@
     if(!progressData.__affiliateGridDaySchedules||typeof progressData.__affiliateGridDaySchedules!=='object') progressData.__affiliateGridDaySchedules={};
     return progressData.__affiliateGridDaySchedules;
   }
+  function affiliateGridMigrateCompletedDaySnapshots() {
+    const snapshots=affiliateGridDaySchedules(), done=affiliateGridDoneData(), products=affiliateGridSlotProducts();
+    const grouped={};
+    Object.keys(done).forEach(key=>{
+      if(done[key]!==true) return;
+      const match=key.match(/^(\\d{4}-\\d{2}-\\d{2})_(\\d{2}:\\d{2})$/);
+      if(!match||snapshots[match[1]]) return;
+      (grouped[match[1]]||(grouped[match[1]]=[])).push(match[2]);
+    });
+    Object.keys(grouped).forEach(dateKey=>{
+      const times=Array.from(new Set(grouped[dateKey])).sort();
+      const sequence=times.map(time=>products[dateKey+'_'+time]);
+      const validCodes=sequence.every(code=>['A','B','C','D','E'].includes(code));
+      const codes=Array.from(new Set(sequence));
+      const counts=codes.map(code=>sequence.filter(item=>item===code).length);
+      // Safely recover fully completed historical days (e.g. 3 products × 3 videos)
+      // from the immutable completed-slot timestamps and product snapshots.
+      const evenlyCompleted=counts.length>0&&counts.every(count=>count===counts[0]);
+      if(validCodes&&times.length>=3&&times.length<=15&&evenlyCompleted&&times[0]==='07:00'&&times[times.length-1]==='21:00'){
+        snapshots[dateKey]={times,sequence,settings:{productsPerDay:codes.length,videosPerDay:counts[0],startTime:times[0],endTime:times[times.length-1],orderMode:'saved-history'}};
+      }
+    });
+  }
   function affiliateGridTimesForDate(dateKey) {
     const saved=affiliateGridDaySchedules()[dateKey];
     return saved&&Array.isArray(saved.times)&&saved.times.length?saved.times:affiliateGridTimes;
@@ -1350,6 +1373,7 @@
     [stickyHead,legend,scroll,detail].forEach(el=>{if(el)el.style.display='';});
     const now=new Date(); now.setHours(12,0,0,0);
     const done=affiliateGridDoneData();
+    affiliateGridMigrateCompletedDaySnapshots();
     const uploadedKeys=Object.keys(done).filter(k=>done[k]===true);
     const validUploadKeys=uploadedKeys.map(k=>k.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/)).filter(Boolean);
 
