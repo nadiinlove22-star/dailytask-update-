@@ -1593,7 +1593,7 @@
       const captionText = rawCaptionValues.filter(v => String(v || '').trim()).filter(v => !(legacyIsLinkOnly && String(v).trim() === legacyRaw));
       const linkText = note.link || (legacyIsLinkOnly ? legacyUrls.join('\n') : '');
       const chars = captionText.reduce((sum, value) => sum + String(value).length, 0);
-      const linkCount = String(linkText || '').trim() ? ((String(linkText).match(/https?:\/\/\S+/g) || []).length || 1) : 0;
+      const linkCount = (String(linkText || '').match(/(?:https?:\/\/|www\.)[^\s,;]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s,;]*)?/gi) || []).length;
       meta.textContent = 'Link: ' + linkCount + ' · Caption: ' + captionText.length;
       main.append(name, meta);
       const actions = document.createElement('div');
