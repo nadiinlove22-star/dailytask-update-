@@ -1728,23 +1728,27 @@
     const caption = note.caption !== undefined ? (note.caption || '') : (note.content || '');
     const link = (note.link || '').trim();
     const captionAndHashtags = [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join(' ');
-    const parts = [link, captionAndHashtags].filter(Boolean);
-    if (!parts.length) { showNotesFeedback('Link dan caption "' + note.name + '" masih kosong.'); return; }
-    const textToCopy = parts.join('\n\n');
+    const entries = [];
+    if (link) entries.push({ label: 'link', text: link });
+    if (captionAndHashtags) entries.push({ label: 'caption + hashtag', text: captionAndHashtags });
+    if (!entries.length) { showNotesFeedback('Link dan caption "' + note.name + '" masih kosong.'); return; }
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(textToCopy);
-      } else {
-        const area = document.createElement('textarea');
-        area.value = textToCopy;
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        area.setAttribute('readonly', '');
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand('copy');
-        area.remove();
-        if (!ok) throw new Error('copy failed');
+      for (let i = 0; i < entries.length; i++) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(entries[i].text);
+        } else {
+          const area = document.createElement('textarea');
+          area.value = entries[i].text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          area.setAttribute('readonly', '');
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          if (!ok) throw new Error('copy failed');
+        }
+        if (i < entries.length - 1) await new Promise(resolve => setTimeout(resolve, 350));
       }
       const currentIndex = getNotes().findIndex(n => String(n.id) === String(id));
       if (currentIndex >= 0 && currentIndex < getNotes().length - 1) {
@@ -1752,10 +1756,9 @@
         getNotes().push(copiedNote);
         await saveNotes();
       }
-      const copiedFields = [link ? 'link' : '', captionAndHashtags ? 'caption' : ''].filter(Boolean);
-      showNotesFeedback('Catatan "' + note.name + '" berhasil disalin: ' + copiedFields.join(' dan ') + '.');
+      showNotesFeedback('Catatan "' + note.name + '" berhasil disalin terpisah: ' + entries.map(x => x.label).join(' dan ') + '.');
     } catch (_) {
-      showNotesFeedback('Gagal menyalin link dan caption. Catatan tidak dipindahkan. Periksa izin clipboard atau coba buka lewat browser.');
+      showNotesFeedback('Penyalinan tidak lengkap. Catatan tidak dipindahkan. Coba lagi dan periksa izin clipboard.');
     }
   }
   function moveNote(id, direction) {
