@@ -1694,7 +1694,7 @@
     const error = $('note-editor-error');
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
-    const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim());
+    const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim().slice(0, 150));
     const link = linkInput ? linkInput.value.trim() : '';
     if (!name) {
       if (error) { error.textContent = 'Nama catatan wajib diisi.'; error.classList.remove('hidden'); }
