@@ -1587,9 +1587,8 @@
         return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
       }).length;
       const captionText = note.caption !== undefined ? (note.caption || '') : (note.content || '');
-      const hashtagText = note.hashtags || '';
       const linkText = note.link || '';
-      const chars = captionText.length + hashtagText.length;
+      const chars = captionText.length + ((note.hashtags || '').length);
       meta.textContent = (linkText ? 'Link tersimpan' : 'Belum ada link') + ' · ' + (chars ? chars.toLocaleString('id-ID') + ' karakter caption' : 'Belum ada caption');
       main.append(name, meta);
       const actions = document.createElement('div');
@@ -1607,7 +1606,7 @@
       copyCaption.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-1.5 text-[9px] font-semibold text-emerald-300 active:scale-95';
       copyCaption.textContent = 'Caption';
       copyCaption.title = 'Salin caption beserta hashtag';
-      copyCaption.disabled = !captionText.trim() && !hashtagText.trim();
+      copyCaption.disabled = !captionText.trim() && !(note.hashtags || '').trim();
       copyCaption.classList.toggle('opacity-40', copyCaption.disabled);
       copyCaption.addEventListener('click', () => copyNote(note.id, 'caption'));
       const counter = document.createElement('span');
@@ -1662,16 +1661,23 @@
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
     const linkInput = $('note-editor-link');
-    const hashtagsInput = $('note-editor-hashtags');
     const title = $('note-editor-title');
     const error = $('note-editor-error');
     if (!modal || !nameInput || !contentInput) return;
     editingNoteId = note ? note.id : null;
     if (title) title.textContent = note ? 'Edit Catatan' : 'Tambah Catatan';
     nameInput.value = note ? (note.name || '') : '';
-    contentInput.value = note ? (note.caption !== undefined ? (note.caption || '') : (note.content || '')) : '';
-    if (linkInput) linkInput.value = note ? (note.link || '') : '';
-    if (hashtagsInput) hashtagsInput.value = note ? (note.hashtags || '') : '';
+    let savedCaption = note ? (note.caption !== undefined ? (note.caption || '') : (note.content || '')) : '';
+    let savedLink = note ? (note.link || '') : '';
+    if (note && !savedLink && savedCaption.trim()) {
+      const extracted = savedCaption.match(/https?:\/\/[^\s]+/g) || [];
+      if (extracted.length && extracted.join('') === savedCaption.replace(/\s+/g, '')) {
+        savedLink = extracted.join('\n');
+        savedCaption = '';
+      }
+    }
+    contentInput.value = [savedCaption.trim(), (note && note.hashtags || '').trim()].filter(Boolean).join(' ');
+    if (linkInput) linkInput.value = savedLink;
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -1688,12 +1694,10 @@
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
     const linkInput = $('note-editor-link');
-    const hashtagsInput = $('note-editor-hashtags');
     const error = $('note-editor-error');
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
     const link = linkInput ? linkInput.value.trim() : '';
-    const hashtags = hashtagsInput ? hashtagsInput.value.trim() : '';
     if (!name) {
       if (error) { error.textContent = 'Nama catatan wajib diisi.'; error.classList.remove('hidden'); }
       return;
@@ -1701,9 +1705,9 @@
     const notes = getNotes();
     if (editingNoteId !== null) {
       const note = notes.find(n => String(n.id) === String(editingNoteId));
-      if (note) { note.name = name; note.caption = content; note.hashtags = hashtags; note.link = link; }
+      if (note) { note.name = name; note.caption = content; note.content = content; note.link = link; delete note.hashtags; }
     } else {
-      notes.push({ id: Date.now(), name, link, caption: content, hashtags });
+      notes.push({ id: Date.now(), name, link, caption: content, content });
     }
     closeNoteEditor();
     await saveNotes();
@@ -1730,7 +1734,7 @@
     if (index < 0) return;
     const note = getNotes()[index];
     const caption = note.caption !== undefined ? (note.caption || '') : (note.content || '');
-    const textToCopy = type === 'link' ? (note.link || '') : [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join('\n');
+    const textToCopy = type === 'link' ? (note.link || '') : [caption.trim(), (note.hashtags || '').trim()].filter(Boolean).join(' ');
     if (!textToCopy.trim()) { showNotesFeedback(type === 'link' ? 'Link belum diisi.' : 'Caption dan hashtag masih kosong.'); return; }
     try {
       if (navigator.clipboard && window.isSecureContext) {
