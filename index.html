@@ -165,8 +165,8 @@
                 <p class="text-[11px] text-slate-400">Simpan link, caption, dan hashtag secara terpisah. Salin link atau caption + hashtag dengan tombol masing-masing.</p>
                 <button type="button" onclick="addNote()" aria-label="Tambah catatan" title="Tambah catatan" class="fixed z-40 bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-3xl font-light text-white shadow-xl shadow-black/30 ring-1 ring-emerald-300/40 active:scale-95" style="right:max(1rem, calc((100vw - 28rem)/2 + 1rem))">+</button>
             </div>
-            <div id="note-editor-modal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 items-center justify-center">
-                <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-4 flex flex-col gap-3">
+            <div id="note-editor-modal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 items-center justify-center overflow-y-auto">
+                <div class="my-auto w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 flex flex-col gap-3">
                     <h3 id="note-editor-title" class="text-base font-bold text-white">Tambah Catatan</h3>
                     <label class="text-xs text-slate-300" for="note-editor-name">Nama catatan</label>
                     <input id="note-editor-name" type="text" maxlength="120" placeholder="Contoh: Prompt video" class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500">
@@ -178,6 +178,14 @@
                     <textarea id="note-editor-content-2" maxlength="150" rows="3" placeholder="Tulis caption dan hashtag variasi kedua..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
                     <label class="text-xs font-semibold text-slate-300" for="note-editor-content-3">Caption + Hashtag — Variasi 3</label>
                     <textarea id="note-editor-content-3" maxlength="150" rows="3" placeholder="Tulis caption dan hashtag variasi ketiga..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-emerald-500"></textarea>
+                    <div class="mt-2 border-t border-slate-700 pt-3"><h4 class="text-sm font-bold text-sky-300">Caption + Hashtag TikTok</h4><p class="mt-1 text-[11px] text-slate-400">Khusus TikTok · tanpa batas karakter</p></div>
+                    <label class="text-xs font-semibold text-slate-300" for="note-editor-tiktok-1">Caption TikTok — Variasi 1</label>
+                    <textarea id="note-editor-tiktok-1" rows="3" placeholder="Tulis caption dan hashtag TikTok variasi pertama..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-sky-500"></textarea>
+                    <label class="text-xs font-semibold text-slate-300" for="note-editor-tiktok-2">Caption TikTok — Variasi 2</label>
+                    <textarea id="note-editor-tiktok-2" rows="3" placeholder="Tulis caption dan hashtag TikTok variasi kedua..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-sky-500"></textarea>
+                    <label class="text-xs font-semibold text-slate-300" for="note-editor-tiktok-3">Caption TikTok — Variasi 3</label>
+                    <textarea id="note-editor-tiktok-3" rows="3" placeholder="Tulis caption dan hashtag TikTok variasi ketiga..." class="w-full resize-y rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white outline-none focus:border-sky-500"></textarea>
+                    <p id="note-editor-platform-warning" class="hidden rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300"></p>
                     <p id="note-editor-error" class="hidden text-xs text-rose-400"></p>
                     <div class="flex gap-2">
                         <button type="button" onclick="closeNoteEditor()" class="flex-1 rounded-lg bg-slate-800 py-2.5 text-sm text-slate-300">Batal</button>
