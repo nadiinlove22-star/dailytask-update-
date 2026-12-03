@@ -1703,6 +1703,7 @@
     variationInputs.forEach((input, index) => { if (input) input.value = values[index] || ''; });
     const tiktokValues = note && Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : [];
     tiktokInputs.forEach((input, index) => { if (input) input.value = tiktokValues[index] || ''; });
+    bindNotePlatformWarnings();
     updateNotePlatformWarnings();
     if (linkInput) linkInput.value = savedLink;
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
@@ -1718,12 +1719,21 @@
     editingNoteId = null;
   }
   function notePlatformIssues(shopeeValues, tiktokValues) {
-    const hasTikTok = value => /\\btik\\s?tok\\b/i.test(String(value || ''));
-    const hasShopee = value => /\\bshopee\\b/i.test(String(value || ''));
+    const hasTikTok = value => /\btik\s?tok\b/i.test(String(value || ''));
+    const hasShopee = value => /\bshopee\b/i.test(String(value || ''));
     return {
       shopee: shopeeValues.some(hasTikTok),
       tiktok: tiktokValues.some(hasShopee)
     };
+  }
+  function bindNotePlatformWarnings() {
+    ['note-editor-content', 'note-editor-content-2', 'note-editor-content-3', 'note-editor-tiktok-1', 'note-editor-tiktok-2', 'note-editor-tiktok-3'].forEach(id => {
+      const input = $(id);
+      if (input && !input.dataset.platformWarningBound) {
+        input.dataset.platformWarningBound = '1';
+        input.addEventListener('input', updateNotePlatformWarnings);
+      }
+    });
   }
   function updateNotePlatformWarnings() {
     const shopeeValues = [1, 2, 3].map(i => $('note-editor-content' + (i === 1 ? '' : '-' + i))?.value || '');
