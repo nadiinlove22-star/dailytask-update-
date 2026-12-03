@@ -1614,8 +1614,8 @@
       const copyAll = document.createElement('button');
       copyAll.type = 'button';
       copyAll.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-2 text-[10px] font-semibold text-emerald-300 active:scale-95';
-      copyAll.textContent = 'Salin';
-      copyAll.title = 'Salin link dan satu variasi caption secara acak';
+      copyAll.textContent = 'Shopee';
+      copyAll.title = 'Salin link dan satu variasi caption Shopee secara acak';
       copyAll.disabled = !linkText.trim() && !captionText.length;
       copyAll.classList.toggle('opacity-40', copyAll.disabled);
       copyAll.addEventListener('click', () => copyNote(note.id));
