@@ -1859,11 +1859,14 @@
         }
         if (i < entries.length - 1) await new Promise(resolve => setTimeout(resolve, 350));
       }
-      const currentIndex = getNotes().findIndex(n => String(n.id) === String(id));
-      if (currentIndex >= 0 && currentIndex < getNotes().length - 1) {
-        const [copiedNote] = getNotes().splice(currentIndex, 1);
-        getNotes().push(copiedNote);
-        await saveNotes();
+      // Only a successful Shopee copy moves the note to the bottom.
+      if (platform === 'shopee') {
+        const currentIndex = getNotes().findIndex(n => String(n.id) === String(id));
+        if (currentIndex >= 0 && currentIndex < getNotes().length - 1) {
+          const [copiedNote] = getNotes().splice(currentIndex, 1);
+          getNotes().push(copiedNote);
+          await saveNotes();
+        }
       }
       showNotesFeedback(note.name, true);
     } catch (_) {
