@@ -1599,6 +1599,7 @@
         return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
       }).length;
       const rawCaptionValues = Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')];
+      const tiktokValues = Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : [];
       const legacyRaw = String(note.caption !== undefined ? (note.caption || '') : (note.content || '')).trim();
       const legacyUrls = legacyRaw.match(/https?:\/\/[^\s]+/g) || [];
       const legacyIsLinkOnly = !note.link && !Array.isArray(note.captionVariations) && legacyUrls.length > 0 && legacyUrls.join('') === legacyRaw.replace(/\s+/g, '');
@@ -1606,7 +1607,7 @@
       const linkText = note.link || (legacyIsLinkOnly ? legacyUrls.join('\n') : '');
       const chars = captionText.reduce((sum, value) => sum + String(value).length, 0);
       const linkCount = (String(linkText || '').match(/(?:https?:\/\/|www\.)[^\s,;]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s,;]*)?/gi) || []).length;
-      meta.textContent = 'Link: ' + linkCount + ' · Caption: ' + captionText.length;
+      meta.textContent = 'Link: ' + linkCount + ' · Shopee: ' + captionText.length + ' · TikTok: ' + tiktokValues.filter(v => String(v || '').trim()).length;
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
@@ -1618,6 +1619,14 @@
       copyAll.disabled = !linkText.trim() && !captionText.length;
       copyAll.classList.toggle('opacity-40', copyAll.disabled);
       copyAll.addEventListener('click', () => copyNote(note.id));
+      const copyTikTok = document.createElement('button');
+      copyTikTok.type = 'button';
+      copyTikTok.className = 'h-7 rounded-lg border border-sky-400/25 bg-sky-500/15 px-1.5 text-[10px] font-semibold text-sky-300 active:scale-95';
+      copyTikTok.textContent = 'TikTok';
+      copyTikTok.title = 'Salin satu variasi caption TikTok secara acak';
+      copyTikTok.disabled = !tiktokValues.some(v => String(v || '').trim());
+      copyTikTok.classList.toggle('opacity-40', copyTikTok.disabled);
+      copyTikTok.addEventListener('click', () => copyNote(note.id, 'tiktok'));
       const counter = document.createElement('span');
       counter.className = 'flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center px-0.5 text-[20px] leading-none font-extrabold tabular-nums text-orange-400';
       counter.textContent = String(uploadCount);
@@ -1659,7 +1668,7 @@
         makeMenuButton('🗑 Hapus', 'Hapus catatan', () => deleteNote(note.id), false)
       );
       more.append(summary, menu);
-      actions.append(counter, edit, deleteButton, more, copyAll);
+      actions.append(counter, edit, deleteButton, copyTikTok, more, copyAll);
       card.append(icon, main, actions);
       host.appendChild(card);
     });
@@ -1670,6 +1679,7 @@
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
     const variationInputs = [1, 2, 3].map(i => $('note-editor-content-' + i));
+    const tiktokInputs = [1, 2, 3].map(i => $('note-editor-tiktok-' + i));
     const linkInput = $('note-editor-link');
     const title = $('note-editor-title');
     const error = $('note-editor-error');
@@ -1691,6 +1701,9 @@
     const values = savedVariations.length ? savedVariations : [legacyCaption, '', ''];
     contentInput.value = values[0] || '';
     variationInputs.forEach((input, index) => { if (input) input.value = values[index] || ''; });
+    const tiktokValues = note && Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : [];
+    tiktokInputs.forEach((input, index) => { if (input) input.value = tiktokValues[index] || ''; });
+    updateNotePlatformWarnings();
     if (linkInput) linkInput.value = savedLink;
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
     modal.classList.remove('hidden');
@@ -1704,6 +1717,28 @@
     modal.classList.remove('flex');
     editingNoteId = null;
   }
+  function notePlatformIssues(shopeeValues, tiktokValues) {
+    const hasTikTok = value => /\\btik\\s?tok\\b/i.test(String(value || ''));
+    const hasShopee = value => /\\bshopee\\b/i.test(String(value || ''));
+    return {
+      shopee: shopeeValues.some(hasTikTok),
+      tiktok: tiktokValues.some(hasShopee)
+    };
+  }
+  function updateNotePlatformWarnings() {
+    const shopeeValues = [1, 2, 3].map(i => $('note-editor-content' + (i === 1 ? '' : '-' + i))?.value || '');
+    const tiktokValues = [1, 2, 3].map(i => $('note-editor-tiktok-' + i)?.value || '');
+    const issues = notePlatformIssues(shopeeValues, tiktokValues);
+    const warning = $('note-editor-platform-warning');
+    if (warning) {
+      const messages = [];
+      if (issues.shopee) messages.push('Caption Shopee tidak boleh memuat kata TikTok atau hashtag TikTok.');
+      if (issues.tiktok) messages.push('Caption TikTok tidak boleh memuat kata Shopee atau hashtag Shopee.');
+      warning.textContent = messages.join(' ');
+      warning.classList.toggle('hidden', !messages.length);
+    }
+    return issues;
+  }
   async function saveNoteEditor() {
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
@@ -1712,7 +1747,13 @@
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
     const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim().slice(0, 150));
+    const tiktokCaptionVariations = [1, 2, 3].map(i => String($('note-editor-tiktok-' + i)?.value || '').trim());
     const link = linkInput ? linkInput.value.trim() : '';
+    const platformIssues = updateNotePlatformWarnings();
+    if (platformIssues.shopee || platformIssues.tiktok) {
+      if (error) { error.textContent = 'Periksa kembali pemisahan teks Shopee dan TikTok.'; error.classList.remove('hidden'); }
+      return;
+    }
     if (!name) {
       if (error) { error.textContent = 'Nama catatan wajib diisi.'; error.classList.remove('hidden'); }
       return;
@@ -1720,9 +1761,9 @@
     const notes = getNotes();
     if (editingNoteId !== null) {
       const note = notes.find(n => String(n.id) === String(editingNoteId));
-      if (note) { note.name = name; note.captionVariations = captionVariations; note.caption = captionVariations[0]; note.content = captionVariations[0]; note.link = link; delete note.hashtags; }
+      if (note) { note.name = name; note.captionVariations = captionVariations; note.caption = captionVariations[0]; note.content = captionVariations[0]; note.tiktokCaptionVariations = tiktokCaptionVariations; note.link = link; delete note.hashtags; }
     } else {
-      notes.push({ id: Date.now(), name, link, captionVariations, caption: captionVariations[0], content: captionVariations[0] });
+      notes.push({ id: Date.now(), name, link, captionVariations, tiktokCaptionVariations, caption: captionVariations[0], content: captionVariations[0] });
     }
     closeNoteEditor();
     await saveNotes();
@@ -1775,19 +1816,21 @@
   window.closeNoteEditor = closeNoteEditor;
   window.saveNoteEditor = saveNoteEditor;
 
-  async function copyNote(id) {
+  async function copyNote(id, platform = 'shopee') {
     const index = getNotes().findIndex(n => String(n.id) === String(id));
     if (index < 0) return;
     const note = getNotes()[index];
     const legacyCaption = [note.caption !== undefined ? (note.caption || '') : (note.content || ''), (note.hashtags || '')].map(v => String(v).trim()).filter(Boolean).join(' ');
     const variations = (Array.isArray(note.captionVariations) ? note.captionVariations : []).map(v => String(v || '').trim()).filter(Boolean);
-    const availableCaptions = variations.length ? variations : (legacyCaption ? [legacyCaption] : []);
+    const availableCaptions = platform === 'tiktok'
+      ? (Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : []).map(v => String(v || '').trim()).filter(Boolean)
+      : (variations.length ? variations : (legacyCaption ? [legacyCaption] : []));
     const selectedCaption = availableCaptions.length ? availableCaptions[Math.floor(Math.random() * availableCaptions.length)] : '';
-    const link = (note.link || '').trim();
+    const link = platform === 'shopee' ? (note.link || '').trim() : '';
     const entries = [];
     if (link) entries.push({ label: 'link', text: link });
     if (selectedCaption) entries.push({ label: 'caption + hashtag', text: selectedCaption });
-    if (!entries.length) { showNotesFeedback('Link dan caption "' + note.name + '" masih kosong.'); return; }
+    if (!entries.length) { showNotesFeedback(platform === 'tiktok' ? 'Caption TikTok untuk "' + note.name + '" masih kosong.' : 'Link dan caption Shopee untuk "' + note.name + '" masih kosong.'); return; }
     try {
       for (let i = 0; i < entries.length; i++) {
         if (navigator.clipboard && window.isSecureContext) {
