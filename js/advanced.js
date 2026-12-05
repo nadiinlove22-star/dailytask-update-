@@ -489,7 +489,8 @@
     const total=notes.length;
     let low=0, empty=0, ready=0;
     const rows=notes.map(note=>{
-      const uploads=getNoteUploadCount(note), batch=stock[String(note.id)]?.active||null;
+      let uploads=0; try { uploads=getNoteUploadCount(note); } catch(err) { console.error('Gagal menghitung upload produk:', note && note.id, err); }
+      const batch=stock[String(note.id)]?.active||null;
       const used=batch?Math.max(0,uploads-Number(batch.uploadsAtStart||0)):0;
       const remaining=batch?Math.max(0,Number(batch.expected||0)-used):0;
       if(!batch||remaining===0)empty++;else if(remaining<=15)low++;else ready++;
@@ -1206,28 +1207,34 @@
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
       meta.className = 'mt-0.5 text-[10px] leading-tight text-slate-500';
-      const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
-      const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
-      const uploadCount=Object.keys(doneSlots).filter(key=>{
-        if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
-        // Prefer the date-specific product assignment over an old slot snapshot.
-        // This prevents a stale note ID (e.g. Wiper) from overriding today's A assignment.
-        const split=key.split('_'), dateKey=split[0], time=split[1];
-        const code=slotProducts[key];
-        if(code) {
-          const assigned=productAssignments[dateKey+'_'+code];
-          if(assigned) return String(assigned)===String(note.id);
-          return String(slotNoteIds[key]||'')===String(note.id);
-        }
-        if(String(slotNoteIds[key]||'')===String(note.id)) return true;
-        // Backfill older completed slots that have no stored product code.
-        const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
-        const startDate=affiliateGridStartDate();
-        const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
-        const sequence=affiliateSequenceForDay(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
-        const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
-        return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
-      }).length;
+      let uploadCount = 0;
+      try {
+        const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
+        const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
+          uploadCount=Object.keys(doneSlots).filter(key=>{
+          if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
+          // Prefer the date-specific product assignment over an old slot snapshot.
+          // This prevents a stale note ID (e.g. Wiper) from overriding today's A assignment.
+          const split=key.split('_'), dateKey=split[0], time=split[1];
+          const code=slotProducts[key];
+          if(code) {
+            const assigned=productAssignments[dateKey+'_'+code];
+            if(assigned) return String(assigned)===String(note.id);
+            return String(slotNoteIds[key]||'')===String(note.id);
+          }
+          if(String(slotNoteIds[key]||'')===String(note.id)) return true;
+          // Backfill older completed slots that have no stored product code.
+          const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
+          const startDate=affiliateGridStartDate();
+          const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
+          const sequence=affiliateSequenceForDay(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
+          const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
+          return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
+          }).length;
+
+      } catch (err) {
+        console.error('Gagal menghitung counter catatan:', note && note.id, err);
+      }
       const rawCaptionValues = Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')];
       const tiktokValues = Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : [];
       const legacyRaw = String(note.caption !== undefined ? (note.caption || '') : (note.content || '')).trim();
