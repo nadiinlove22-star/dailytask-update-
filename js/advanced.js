@@ -527,6 +527,8 @@
   window.closeProductEditor = closeProductEditor;
   window.saveProductEditor = saveProductEditor;
   window.renderAnalysisTab = renderAnalysisTab;
+  // Expose Jadwal renderer so tab navigation can refresh it after cloud data loads.
+  window.renderAffiliateSchedule = renderAffiliateSchedule;
 
 
   // Interactive affiliate schedule: 30 days including today, with sticky date column.
