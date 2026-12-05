@@ -846,6 +846,7 @@
     }
     renderAffiliateSchedule();
     if(typeof renderNotes==='function') renderNotes();
+    if(typeof renderAnalysisTab==='function') renderAnalysisTab();
     return true;
   }
 
@@ -1173,6 +1174,7 @@
       empty.className = 'rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 text-center';
       empty.innerHTML = '<div class="text-2xl mb-2">📝</div><p class="text-sm font-semibold text-slate-200">Belum ada catatan</p><p class="mt-1 text-xs text-slate-500">Simpan teks dan kumpulan link favoritmu di sini.</p>';
       host.appendChild(empty);
+      if(typeof renderAnalysisTab==='function') renderAnalysisTab();
       return;
     }
     notes.forEach((note, index) => {
@@ -1285,6 +1287,7 @@
       card.append(icon, main, actions);
       host.appendChild(card);
     });
+    if(typeof renderAnalysisTab==='function') renderAnalysisTab();
   }
   let editingNoteId = null;
   function openNoteEditor(note) {
