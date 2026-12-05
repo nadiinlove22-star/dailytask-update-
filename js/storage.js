@@ -54,12 +54,21 @@ async function loadDataFromSupabase(callback) {
             .eq('user_id', currentUser.id)
             .maybeSingle();
 
+        // A failed SELECT is not the same as a user with no saved row.
+        // Never replace in-memory/cloud data with empty defaults when Supabase returns an error.
+        if (error) {
+            console.error('Gagal memuat data cloud:', error.message);
+            if (syncBadge) syncBadge.innerText = "● Gagal Memuat Cloud";
+            return;
+        }
+
         if (data) {
-            tasks = data.tasks || [];
-            progressData = data.progress_data || {};
+            tasks = Array.isArray(data.tasks) ? data.tasks : [];
+            progressData = data.progress_data && typeof data.progress_data === 'object' ? data.progress_data : {};
             userName = data.user_name || currentUser.email.split('@')[0];
             if (syncBadge) syncBadge.innerText = "● Cloud Synced";
         } else {
+            // No row is only initialized when Supabase completed the query without an error.
             tasks = [];
             progressData = {};
             userName = currentUser.email.split('@')[0];
