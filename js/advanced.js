@@ -433,23 +433,17 @@
     const n=Math.max(0,Math.floor(seconds||0)), h=Math.floor(n/3600), m=Math.floor((n%3600)/60), sec=n%60;
     return h ? h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0') : m+':'+String(sec).padStart(2,'0');
   }
-  function parseRecordingDuration(value) {
-    const parts=String(value||'').trim().split(':').map(Number);
-    if(!parts.length||parts.some(n=>!Number.isInteger(n)||n<0)) return 0;
-    if(parts.length===2&&parts[1]<60) return parts[0]*60+parts[1];
-    if(parts.length===3&&parts[1]<60&&parts[2]<60) return parts[0]*3600+parts[1]*60+parts[2];
-    return 0;
-  }
   function openStockModal(noteId) {
-    const modal=$('content-stock-modal'), select=$('content-stock-product'), duration=$('content-stock-duration'), error=$('content-stock-error');
-    if(!modal||!select||!duration) return;
+    const modal=$('content-stock-modal'), select=$('content-stock-product'), minutes=$('content-stock-minutes'), seconds=$('content-stock-seconds'), error=$('content-stock-error');
+    if(!modal||!select||!minutes||!seconds) return;
     const notes=getNotes();
     select.innerHTML='';
     notes.forEach(note=>{
       const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);
     });
     if(noteId) select.value=String(noteId);
-    duration.value='';
+    minutes.value='';
+    seconds.value='';
     if(error){error.textContent='';error.classList.add('hidden');}
     modal.classList.remove('hidden');modal.classList.add('flex');
   }
@@ -457,12 +451,16 @@
     const modal=$('content-stock-modal');if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
   }
   async function saveContentStock() {
-    const select=$('content-stock-product'), duration=$('content-stock-duration'), error=$('content-stock-error');
+    const select=$('content-stock-product'), minutesInput=$('content-stock-minutes'), secondsInput=$('content-stock-seconds'), error=$('content-stock-error');
     const note=getNotes().find(n=>String(n.id)===String(select?.value));
-    const seconds=parseRecordingDuration(duration?.value);
+    const minutesRaw=String(minutesInput?.value??'').trim(), secondsRaw=String(secondsInput?.value??'').trim();
+    const minutes=minutesRaw===''?0:Number(minutesRaw), secondsPart=secondsRaw===''?0:Number(secondsRaw);
     const showError=message=>{if(error){error.textContent=message;error.classList.remove('hidden');}};
     if(!note){showError('Pilih produk dari Catatan.');return;}
-    if(!seconds){showError('Masukkan durasi dengan format menit:detik, misalnya 25:00.');return;}
+    if(!Number.isInteger(minutes)||minutes<0){showError('Menit harus berupa angka 0 atau lebih.');return;}
+    if(!Number.isInteger(secondsPart)||secondsPart<0||secondsPart>59){showError('Detik harus berupa angka 0–59.');return;}
+    const seconds=minutes*60+secondsPart;
+    if(!seconds){showError('Masukkan durasi rekaman terlebih dahulu.');return;}
     const uploads=getNoteUploadCount(note), stock=getContentStockData(), key=String(note.id);
     const current=stock[key]||{history:[]};
     const active=current.active;
