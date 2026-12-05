@@ -497,23 +497,26 @@
       return {note,uploads,batch,used,remaining};
     });
     const summary=$('analysis-summary');
-    if(summary)summary.textContent=total+' produk dari Catatan · '+ready+' stok cukup · '+low+' stok menipis · '+empty+' perlu rekam / belum ada stok';
-    if(!rows.length){host.innerHTML='<div class="rounded-xl border border-dashed border-slate-700 p-5 text-center text-xs text-slate-400">Belum ada produk di Catatan. Tambahkan produk melalui tab Catatan terlebih dahulu.</div>';return;}
+    if(summary)summary.textContent=total+' produk · '+ready+' stok cukup · '+low+' menipis · '+empty+' perlu stok';
+    if(!rows.length){host.innerHTML='<div class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">Belum ada produk di Catatan. Tambahkan produk melalui tab Catatan.</div>';return;}
     rows.sort((a,b)=>a.remaining-b.remaining||a.note.name.localeCompare(b.note.name));
     rows.forEach(({note,uploads,batch,used,remaining})=>{
-      const card=document.createElement('article');card.className='rounded-xl border border-slate-800 bg-slate-900/75 p-3';
-      const top=document.createElement('div');top.className='flex items-start justify-between gap-2';
-      const name=document.createElement('div');name.className='min-w-0 flex-1 text-sm font-bold text-slate-100 break-words';name.textContent=note.name||'Produk tanpa nama';
-      const badge=document.createElement('span');badge.className='shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold '+(!batch||remaining===0?'bg-rose-500/15 text-rose-300':remaining<=15?'bg-amber-500/15 text-amber-300':'bg-emerald-500/15 text-emerald-300');badge.textContent=!batch?'Belum ada stok':remaining===0?'Stok habis':remaining<=15?'Stok menipis':'Stok tersedia';
+      const card=document.createElement('article');
+      card.className='rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2';
+      const top=document.createElement('div');top.className='flex items-center justify-between gap-2';
+      const name=document.createElement('div');name.className='min-w-0 flex-1 text-xs font-semibold leading-snug text-slate-100';name.textContent=note.name||'Produk tanpa nama';name.title=name.textContent;
+      const badge=document.createElement('span');badge.className='shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold '+(!batch||remaining===0?'bg-rose-500/15 text-rose-300':remaining<=15?'bg-amber-500/15 text-amber-300':'bg-emerald-500/15 text-emerald-300');badge.textContent=!batch?'Belum ada stok':remaining===0?'Habis':remaining<=15?'Menipis':'Tersedia';
       top.append(name,badge);
-      const stats=document.createElement('div');stats.className='mt-2 grid grid-cols-2 gap-2';
-      const uploaded=document.createElement('div');uploaded.className='rounded-lg bg-slate-800/70 p-2';uploaded.innerHTML='<div class="text-[10px] text-slate-400">Sudah upload</div>';const uploadedVal=document.createElement('div');uploadedVal.className='mt-0.5 text-lg font-extrabold text-slate-100 tabular-nums';uploadedVal.textContent=String(uploads);uploaded.append(uploadedVal);
-      const left=document.createElement('div');left.className='rounded-lg bg-slate-800/70 p-2';left.innerHTML='<div class="text-[10px] text-slate-400">Estimasi sisa video</div>';const leftVal=document.createElement('div');leftVal.className='mt-0.5 text-lg font-extrabold text-emerald-300 tabular-nums';leftVal.textContent=batch?String(remaining):'—';left.append(leftVal);stats.append(uploaded,left);
-      const details=document.createElement('p');details.className='mt-2 text-[10px] leading-relaxed text-slate-400';
-      details.textContent=batch?'Rekaman '+formatDuration(batch.rawSeconds)+' · estimasi awal '+batch.expected+' video ('+batch.min+'–'+batch.max+') · terpakai dari batch ini '+used:'Belum ada data rekaman. Tambahkan durasi untuk mulai menghitung stok.';
-      const action=document.createElement('button');action.type='button';action.className='mt-3 w-full rounded-lg px-3 py-2 text-xs font-semibold '+(batch&&remaining>0?'bg-slate-800 text-slate-500':'bg-emerald-600 text-white');action.textContent=batch&&remaining>0?'Habiskan stok lama dulu':'＋ Tambah stok rekaman';action.disabled=!!(batch&&remaining>0);action.addEventListener('click',()=>openStockModal(note.id));
-      card.append(top,stats,details,action);
-      if(batch&&remaining===0){const hint=document.createElement('p');hint.className='mt-2 text-[10px] text-amber-300';hint.textContent='Stok batch ini sudah habis. Kamu bisa menambahkan hasil rekaman berikutnya.';card.append(hint);}
+      const bottom=document.createElement('div');bottom.className='mt-1.5 flex items-center justify-between gap-2';
+      const stats=document.createElement('div');stats.className='flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] leading-tight';
+      const uploaded=document.createElement('span');uploaded.className='text-slate-400';uploaded.textContent='Upload ';const uploadedVal=document.createElement('b');uploadedVal.className='font-bold text-slate-100 tabular-nums';uploadedVal.textContent=String(uploads);uploaded.append(uploadedVal);
+      const left=document.createElement('span');left.className='text-slate-400';left.textContent='Sisa ';const leftVal=document.createElement('b');leftVal.className='font-bold text-emerald-300 tabular-nums';leftVal.textContent=batch?String(remaining):'—';left.append(leftVal);
+      stats.append(uploaded,left);
+      const action=document.createElement('button');action.type='button';action.className='shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold '+(batch&&remaining>0?'bg-slate-800 text-slate-500':'bg-emerald-700 text-white');action.textContent=batch&&remaining>0?'Stok aktif':'＋ Tambah stok';action.disabled=!!(batch&&remaining>0);action.title=action.disabled?'Habiskan stok lama dulu':'Tambah stok rekaman';action.addEventListener('click',()=>openStockModal(note.id));
+      bottom.append(stats,action);
+      const details=document.createElement('p');details.className='mt-1 truncate text-[9px] leading-tight text-slate-500';details.textContent=batch?'Rekaman '+formatDuration(batch.rawSeconds)+' · awal '+batch.expected+' video ('+batch.min+'–'+batch.max+') · terpakai '+used:'Belum ada data rekaman';
+      details.title=details.textContent;
+      card.append(top,bottom,details);
       host.appendChild(card);
     });
   }
