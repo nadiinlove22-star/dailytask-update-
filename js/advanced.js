@@ -585,17 +585,30 @@
     }
     return fallback.slice(0,totalVideos);
   }
+  // Cache generated day sequences. Catatan and Analisa both inspect historical
+  // completed slots; rebuilding every prior day's sequence for every note can
+  // block the UI when an account has a long upload history.
+  const affiliateSequenceCache = new Map();
   function affiliateSequenceForDay(dayIndex) {
+    const settings=affiliateScheduleSettings();
+    const signature=[settings.productsPerDay,settings.videosPerDay,settings.startTime,settings.endTime,settings.orderMode].join('|');
     let previousLast=null, previousSequence=null, olderSequence=null, sequence=[];
-    for(let day=0;day<=dayIndex;day++){
-      sequence=buildAffiliateDaySequence(day,previousLast,previousSequence,olderSequence);
+    const target=Math.max(0,Math.floor(Number(dayIndex)||0));
+    for(let day=0;day<=target;day++){
+      const cacheKey=signature+'|'+day;
+      if(affiliateSequenceCache.has(cacheKey)) {
+        sequence=affiliateSequenceCache.get(cacheKey);
+      } else {
+        sequence=buildAffiliateDaySequence(day,previousLast,previousSequence,olderSequence);
+        affiliateSequenceCache.set(cacheKey,sequence.slice());
+      }
       if(sequence.length) {
         olderSequence=previousSequence;
         previousSequence=sequence;
         previousLast=sequence[sequence.length-1];
       }
     }
-    return sequence;
+    return sequence.slice();
   }
   function configureAffiliateSchedule() {
     const settings=affiliateScheduleSettings();
