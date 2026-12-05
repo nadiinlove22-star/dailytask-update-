@@ -433,52 +433,110 @@
     const n=Math.max(0,Math.floor(seconds||0)), h=Math.floor(n/3600), m=Math.floor((n%3600)/60), sec=n%60;
     return h ? h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0') : m+':'+String(sec).padStart(2,'0');
   }
+  let editingStockNoteId = null;
   function openStockModal(noteId) {
     const modal=$('content-stock-modal'), select=$('content-stock-product'), minutes=$('content-stock-minutes'), seconds=$('content-stock-seconds'), error=$('content-stock-error');
     if(!modal||!select||!minutes||!seconds) return;
+    editingStockNoteId = null;
     const notes=getNotes();
     select.innerHTML='';
     notes.forEach(note=>{
       const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);
     });
     if(noteId) select.value=String(noteId);
+    select.disabled=false;
     minutes.value='';
     seconds.value='';
+    const title=modal.querySelector('h3'), submit=modal.querySelector('button[type="submit"]');
+    if(title)title.textContent='Tambah Stok Rekaman';
+    if(submit)submit.textContent='Hitung & Simpan';
+    if(error){error.textContent='';error.classList.add('hidden');}
+    modal.classList.remove('hidden');modal.classList.add('flex');
+  }
+  function openEditStockModal(noteId) {
+    const modal=$('content-stock-modal'), select=$('content-stock-product'), minutes=$('content-stock-minutes'), seconds=$('content-stock-seconds'), error=$('content-stock-error');
+    const note=getNotes().find(n=>String(n.id)===String(noteId));
+    const active=getContentStockData()[String(noteId)]?.active;
+    if(!modal||!select||!minutes||!seconds||!note||!active)return;
+    editingStockNoteId=String(noteId);
+    select.innerHTML='';
+    const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);
+    select.value=String(note.id);select.disabled=true;
+    const raw=Math.max(0,Math.floor(Number(active.rawSeconds)||0));
+    minutes.value=String(Math.floor(raw/60));
+    seconds.value=String(raw%60);
+    const title=modal.querySelector('h3'), submit=modal.querySelector('button[type="submit"]');
+    if(title)title.textContent='Edit Durasi Stok';
+    if(submit)submit.textContent='Simpan Perubahan';
     if(error){error.textContent='';error.classList.add('hidden');}
     modal.classList.remove('hidden');modal.classList.add('flex');
   }
   function closeStockModal() {
     const modal=$('content-stock-modal');if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+    editingStockNoteId=null;
   }
   async function saveContentStock() {
     const select=$('content-stock-product'), minutesInput=$('content-stock-minutes'), secondsInput=$('content-stock-seconds'), error=$('content-stock-error');
+    const showError=message=>{if(error){error.textContent=message;error.classList.remove('hidden');}};
     const note=getNotes().find(n=>String(n.id)===String(select?.value));
     const minutesRaw=String(minutesInput?.value??'').trim(), secondsRaw=String(secondsInput?.value??'').trim();
     const minutes=minutesRaw===''?0:Number(minutesRaw), secondsPart=secondsRaw===''?0:Number(secondsRaw);
-    const showError=message=>{if(error){error.textContent=message;error.classList.remove('hidden');}};
     if(!note){showError('Pilih produk dari Catatan.');return;}
     if(!Number.isInteger(minutes)||minutes<0){showError('Menit harus berupa angka 0 atau lebih.');return;}
     if(!Number.isInteger(secondsPart)||secondsPart<0||secondsPart>59){showError('Detik harus berupa angka 0–59.');return;}
     const seconds=minutes*60+secondsPart;
     if(!seconds){showError('Masukkan durasi rekaman terlebih dahulu.');return;}
+    const estimate=estimateContentVideos(seconds);
+    if(!estimate.expected){showError('Durasi terlalu singkat untuk menghasilkan estimasi video.');return;}
     const uploads=getNoteUploadCount(note), stock=getContentStockData(), key=String(note.id);
     const current=stock[key]||{history:[]};
+    const editing=editingStockNoteId!==null;
+    if(editing && editingStockNoteId!==key){showError('Produk stok berubah. Tutup lalu buka ulang edit stok.');return;}
     const active=current.active;
-    if(active) {
+    if(editing && !active){showError('Stok aktif tidak ditemukan. Muat ulang tab Analisa.');return;}
+    if(!editing && active) {
       const remaining=Math.max(0,Number(active.expected||0)-Math.max(0,uploads-Number(active.uploadsAtStart||0)));
       if(remaining>0){showError('Stok lama masih diperkirakan tersisa '+remaining+' video. Habiskan dulu sebelum menambah rekaman baru.');return;}
       current.history=Array.isArray(current.history)?current.history:[];
       current.history.push({...active,uploadsAtEnd:uploads,finishedAt:new Date().toISOString()});
     }
-    const estimate=estimateContentVideos(seconds);
-    if(!estimate.expected){showError('Durasi terlalu singkat untuk menghasilkan estimasi video.');return;}
+    const previous=active?{...active}:null;
+    if(editing) {
+      const used=Math.max(0,uploads-Number(active.uploadsAtStart||0));
+      current.active={...active,...estimate,expected:estimate.expected,editedAt:new Date().toISOString()};
+      const remaining=Math.max(0,estimate.expected-used);
+      if(typeof saveData==='function'){
+        const ok=await saveData();
+        if(ok!==true){current.active=previous;showError('Gagal menyimpan perubahan ke cloud. Data stok lama dipertahankan. Coba lagi.');return;}
+      }
+      closeStockModal();renderAnalysisTab();
+      return;
+    }
     current.active={...estimate,expected:estimate.expected,uploadsAtStart:uploads,createdAt:new Date().toISOString()};
     stock[key]=current;
     if(typeof saveData==='function'){
       const ok=await saveData();
-      if(ok!==true){showError('Gagal menyimpan stok ke cloud. Coba lagi.');return;}
+      if(ok!==true){if(previous)current.active=previous;else delete current.active;showError('Gagal menyimpan stok ke cloud. Coba lagi.');return;}
     }
     closeStockModal();renderAnalysisTab();
+  }
+  async function cancelActiveContentStock(noteId) {
+    const note=getNotes().find(n=>String(n.id)===String(noteId));
+    if(!note)return;
+    const stock=getContentStockData(), key=String(note.id), current=stock[key], active=current?.active;
+    if(!active)return;
+    const uploads=getNoteUploadCount(note);
+    const used=Math.max(0,uploads-Number(active.uploadsAtStart||0));
+    if(!window.confirm('Batalkan stok aktif '+(note.name||'produk ini')+'? Riwayat pembatalan akan disimpan dan counter upload Catatan tidak berubah.'))return;
+    const savedActive={...active,cancelledAt:new Date().toISOString(),uploadsAtCancel:uploads,usedAtCancel:used,status:'cancelled'};
+    current.history=Array.isArray(current.history)?current.history:[];
+    current.history.push(savedActive);
+    delete current.active;
+    if(typeof saveData==='function'){
+      const ok=await saveData();
+      if(ok!==true){current.active=active;current.history=current.history.filter(item=>item!==savedActive);alert('Gagal menyimpan pembatalan ke cloud. Stok aktif dipulihkan.');return;}
+    }
+    renderAnalysisTab();
   }
   function renderAnalysisTab() {
     const host=$('analysis-products-list');if(!host)return;
@@ -510,8 +568,15 @@
       const uploaded=document.createElement('span');uploaded.className='text-slate-400';uploaded.textContent='Upload ';const uploadedVal=document.createElement('b');uploadedVal.className='font-bold text-slate-100 tabular-nums';uploadedVal.textContent=String(uploads);uploaded.append(uploadedVal);
       const left=document.createElement('span');left.className='text-slate-400';left.textContent='Sisa ';const leftVal=document.createElement('b');leftVal.className='font-bold text-emerald-300 tabular-nums';leftVal.textContent=batch?String(remaining):'—';left.append(leftVal);
       stats.append(uploaded,left);
-      const action=document.createElement('button');action.type='button';action.className='shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold '+(batch&&remaining>0?'bg-slate-800 text-slate-500':'bg-emerald-700 text-white');action.textContent=batch&&remaining>0?'Stok aktif':'＋ Tambah stok';action.disabled=!!(batch&&remaining>0);action.title=action.disabled?'Habiskan stok lama dulu':'Tambah stok rekaman';action.addEventListener('click',()=>openStockModal(note.id));
-      bottom.append(stats,action);
+      const actions=document.createElement('div');actions.className='flex shrink-0 items-center gap-1';
+      if(batch){
+        const edit=document.createElement('button');edit.type='button';edit.className='rounded-md bg-sky-700/80 px-2 py-1 text-[10px] font-semibold text-white';edit.textContent='Edit';edit.addEventListener('click',()=>openEditStockModal(note.id));
+        const cancel=document.createElement('button');cancel.type='button';cancel.className='rounded-md bg-rose-900/70 px-2 py-1 text-[10px] font-semibold text-rose-200';cancel.textContent='Batalkan';cancel.addEventListener('click',()=>cancelActiveContentStock(note.id));
+        actions.append(edit,cancel);
+      } else {
+        const action=document.createElement('button');action.type='button';action.className='rounded-md bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white';action.textContent='＋ Tambah stok';action.title='Tambah stok rekaman';action.addEventListener('click',()=>openStockModal(note.id));actions.append(action);
+      }
+      bottom.append(stats,actions);
       const details=document.createElement('p');details.className='mt-1 truncate text-[9px] leading-tight text-slate-500';details.textContent=batch?'Rekaman '+formatDuration(batch.rawSeconds)+' · awal '+batch.expected+' video ('+batch.min+'–'+batch.max+') · terpakai '+used:'Belum ada data rekaman';
       details.title=details.textContent;
       card.append(top,bottom,details);
