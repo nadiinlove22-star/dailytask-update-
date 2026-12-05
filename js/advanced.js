@@ -407,7 +407,7 @@
     const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
     const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
     return Object.keys(doneSlots).filter(key=>{
-      if(doneSlots[key]!==true||!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}:\\d{2}$/.test(key)) return false;
+      if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
       const split=key.split('_'), dateKey=split[0], time=split[1], code=slotProducts[key];
       if(code) {
         const assigned=productAssignments[dateKey+'_'+code];
