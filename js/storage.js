@@ -77,7 +77,9 @@ async function loadDataFromSupabase(callback) {
             await saveData();
         }
     } catch (err) {
+        console.error('Pengecualian saat memuat data cloud:', err);
         if (syncBadge) syncBadge.innerText = "● Offline";
+        // A transport/runtime exception must not leave the app stuck before UI initialization.
     }
 
     // Repaint data-driven tabs only after the cloud payload has been assigned.
@@ -90,7 +92,17 @@ async function loadDataFromSupabase(callback) {
         try { render(); } catch (err) { console.error('Gagal merender tab ' + label + ':', err); }
     });
 
-    if (callback) callback();
+    if (callback) {
+        try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi aplikasi:', err); }
+    }
+    // Run one final paint after the tab switch callback so the active view always reflects cloud state.
+    [
+        ['Catatan', () => window.renderNotes && window.renderNotes()],
+        ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
+        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()]
+    ].forEach(([label, render]) => {
+        try { render(); } catch (err) { console.error('Gagal merender ulang tab ' + label + ':', err); }
+    });
 }
 
 async function handleLogout() {
