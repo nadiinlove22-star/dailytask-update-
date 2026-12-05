@@ -517,6 +517,167 @@
       host.appendChild(card);
     });
   }
+  function productNameFromUrl(url) {
+    try {
+      const u = new URL(url);
+      const parts = u.pathname.split('/').filter(Boolean);
+      let candidate = decodeURIComponent(parts[parts.length-1] || '').replace(/[-_]+/g,' ').replace(/\.(html?|php)$/i,'').replace(/\?.*$/,'').trim();
+      candidate = candidate.replace(/\b(?:product|item|goods)\s*\d+\b/ig, '').replace(/\b\d{8,}\b/g, '').replace(/\s+/g, ' ').trim();
+      if (/^product\s*\d+$/i.test(candidate) || /^\d+$/.test(candidate) || candidate.length < 3) candidate = '';
+      return candidate.slice(0,120);
+    } catch (_) { return ''; }
+  }
+  async function addProductFromPastedLink() {
+    const input = $('analysis-paste-url'), feedback = $('analysis-paste-feedback');
+    const pastedText = String(input && input.value || '').replace(/\s+/g, ' ').trim();
+    // Clipboard text can contain both a product title and URL; separate them before validating.
+    const urlMatch = pastedText.match(/https?:\/\/[^\s<>"']+/i);
+    const extractedUrl = urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : pastedText;
+    const url = safeProductUrl(extractedUrl);
+    const titleBeforeUrl = urlMatch ? pastedText.slice(0, pastedText.indexOf(urlMatch[0])).trim() : '';
+    const pastedName = titleBeforeUrl
+      .replace(/^[\s|—–:-]+|[\s|—–:-]+$/g, '')
+      .split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
+    const say = (message, kind='text-slate-500') => { if(feedback){feedback.textContent=message;feedback.className='mt-2 text-[10px] '+kind;} };
+    if (!url) { say('Tempel teks nama produk beserta link HTTPS, atau link produk HTTPS yang valid.', 'text-rose-400'); return; }
+    const existing = getAnalysisProducts().find(p => safeProductUrl(p.url) === url);
+    if (existing) { say('Link ini sudah ada di daftar. Membuka edit produk.', 'text-amber-300'); openProductEditor(existing.id); return; }
+    const button = document.querySelector('button[onclick="addProductFromPastedLink()"]');
+    if (button) { button.disabled=true; button.textContent='Mencari…'; }
+    say('Sedang mencoba membaca nama dan metadata dari halaman produk…');
+    let metadata = null, metadataError = '';
+    try {
+      if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.functions) {
+        const result = await supabaseClient.functions.invoke('product-metadata', { body: { url } });
+        if (!result.error && result.data && result.data.ok) metadata = result.data;
+        else if (result.error) { metadataError = result.error.message || 'Permintaan metadata gagal.'; console.warn('Metadata produk:', metadataError); }
+        else if (result.data && result.data.error) metadataError = result.data.error;
+      }
+    } catch (e) { metadataError = String(e && e.message || 'Koneksi metadata tidak tersedia.'); console.warn('Metadata produk tidak tersedia:', e); }
+    const guessedName = productNameFromUrl(url);
+    const cleanTitle = value => {
+      const title = String(value || '').replace(/\s+/g, ' ').trim();
+      if (!title || /security check|verify (that )?you are human|captcha|access denied|just a moment|checking your browser|robot or human|periksa keamanan|verifikasi keamanan/i.test(title)) return '';
+      return title;
+    };
+    const productTitle = cleanTitle(pastedName) || cleanTitle(metadata && metadata.title) || cleanTitle(guessedName);
+    const item = {
+      id:'prod-'+Date.now(),
+      name:productTitle || 'Nama produk belum terbaca',
+      url,
+      trend:{orders:null,ctr:null,creators:null,cart:null},
+      updatedAt:null,
+      metadata: metadata ? {description:metadata.description||'',image:metadata.image||'',price:metadata.price||'',currency:metadata.currency||''} : null
+    };
+    getAnalysisProducts().push(item);
+    if (typeof saveData === 'function') {
+      const ok = await saveData();
+      if (!ok) {
+        progressData.__analysisProducts = getAnalysisProducts().filter(p=>String(p.id)!==String(item.id));
+        say('Gagal menyimpan produk. Periksa koneksi lalu coba lagi.', 'text-rose-400');
+        if (button) {button.disabled=false;button.textContent='Tambah';}
+        return;
+      }
+    }
+    input.value='';
+    closeAddProductModal();
+    renderAnalysisTab();
+    if (productTitle) {
+      say(pastedName ? 'Nama dan link berhasil dipisahkan otomatis. Nama diambil maksimal 4 kata dari teks sebelum link.' : (metadata && cleanTitle(metadata.title) ? 'Nama produk berhasil dibaca dari metadata halaman. Statistik performa belum diambil otomatis.' : 'Nama diambil dari metadata atau link, bukan diverifikasi dari halaman. Statistik performa belum diambil otomatis.'), 'text-emerald-300');
+    } else {
+      say('TikTok menampilkan Security Check atau tidak memberikan nama produk. Link tersimpan, tetapi nama tidak ditebak. Buka Edit produk dan isi nama yang benar. '+(metadataError ? metadataError+' ' : '')+'CTR, pesanan, add-to-cart, dan kreator belum terhubung ke sumber data resmi.', 'text-amber-300');
+      openProductEditor(item.id);
+    }
+    if (button) {button.disabled=false;button.textContent='Tambah';}
+  }
+
+  async function readAnalysisScreenshot() {
+    const fileInput = $('analysis-screenshot'), file = fileInput && fileInput.files && fileInput.files[0];
+    const urlInput = $('analysis-paste-url'), feedback = $('analysis-paste-feedback');
+    const preview = $('analysis-screenshot-preview'), img = $('analysis-screenshot-image');
+    const status = $('analysis-screenshot-status'), button = $('analysis-read-screenshot');
+    const say = (message, kind='text-slate-400') => {
+      if (feedback) { feedback.textContent = message; feedback.className = 'mt-2 text-[10px] ' + kind; }
+    };
+    if (!file || !/^image\//i.test(file.type)) { say('Pilih screenshot berupa gambar terlebih dahulu.', 'text-rose-400'); return; }
+    if (file.size > 12 * 1024 * 1024) { say('Ukuran gambar terlalu besar. Gunakan screenshot di bawah 12 MB.', 'text-rose-400'); return; }
+    const pasted = String(urlInput && urlInput.value || '').replace(/\s+/g, ' ').trim();
+    const urlMatch = pasted.match(/https?:\/\/[^\s<>"']+/i);
+    const productUrl = safeProductUrl(urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : pasted);
+    const pastedTitle = urlMatch ? pasted.slice(0, pasted.indexOf(urlMatch[0])).trim().replace(/^[\s|—–:-]+|[\s|—–:-]+$/g, '').split(/\s+/).filter(Boolean).slice(0,4).join(' ') : '';
+    if (preview) preview.classList.remove('hidden');
+    if (img) img.src = URL.createObjectURL(file);
+    if (button) { button.disabled = true; button.textContent = 'Membaca dengan AI…'; }
+    if (status) status.textContent = 'Mengirim screenshot ke Gemini AI…';
+    say('Hanya Gemini AI yang digunakan. OCR dinonaktifkan.', 'text-sky-300');
+    try {
+      if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) throw new Error('Koneksi Supabase belum tersedia.');
+      const imageDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal memuat gambar.'));
+        reader.readAsDataURL(file);
+      });
+      const response = await supabaseClient.functions.invoke('analyze-product-screenshot', { body: { image: imageDataUrl, productUrl: productUrl || '' } });
+      const data = response && response.data && response.data.data;
+      if (response.error || !response.data || !response.data.ok || !data) {
+        const payload = response && response.data || {};
+        const code = payload.errorCode || (response && response.error ? 'SUPABASE_FUNCTION_INVOKE_ERROR' : 'GEMINI_EMPTY_RESULT');
+        const stage = payload.stage ? ' tahap=' + payload.stage : '';
+        const http = payload.providerStatus ? ' HTTP_GEMINI=' + payload.providerStatus : '';
+        const detail = payload.providerDetail || payload.detail || '';
+        const message = payload.error || (response && response.error ? response.error.message : 'Gemini tidak mengembalikan hasil.');
+        throw new Error('KODE=' + code + stage + http + ': ' + message + (detail ? ' | Detail: ' + detail : ''));
+      }
+      const existing = productUrl ? getAnalysisProducts().find(p => safeProductUrl(p.url) === productUrl) : null;
+      closeAddProductModal();
+      if (existing) openProductEditor(existing.id);
+      else { openProductEditor(); $('product-editor-id').value = ''; }
+      $('product-editor-name').value = pastedTitle || String(data.name || data.fullName || '').trim();
+      $('product-editor-price').value = data.priceRupiah ?? '';
+      $('product-editor-url').value = productUrl || '';
+      $('product-editor-orders').value = data.orders ?? '';
+      $('product-editor-ctr').value = data.ctr ?? '';
+      $('product-editor-creators').value = data.creators ?? '';
+      $('product-editor-cart').value = data.cart ?? '';
+      $('product-editor-period-start').value = data.periodStart || '';
+      $('product-editor-period-end').value = data.periodEnd || '';
+      $('product-editor-trend-changes').value = JSON.stringify(data.changes || {});
+      // Isi persentase komisi secara deterministik bila screenshot menampilkan harga dan komisi per penjualan tetapi persentasenya tidak terbaca.
+      const detectedPrice = Number(data.priceRupiah);
+      const detectedCommissionAmount = Number(data.commissionAmountRupiah);
+      let detectedCommissionPercent = data.commissionPercent;
+      if ((detectedCommissionPercent === null || detectedCommissionPercent === undefined || detectedCommissionPercent === '') &&
+          Number.isFinite(detectedPrice) && detectedPrice > 0 &&
+          Number.isFinite(detectedCommissionAmount) && detectedCommissionAmount >= 0) {
+        detectedCommissionPercent = Math.round((detectedCommissionAmount / detectedPrice * 100) * 100) / 100;
+      }
+      $('product-editor-commission-percent').value = detectedCommissionPercent ?? '';
+      $('product-editor-commission-amount').value = data.commissionAmountRupiah ?? '';
+      $('product-editor-commission-total').value = data.commissionTotalRupiah ?? '';
+      window.__pendingProductAiAnalysis = data.aiAnalysis || null;
+      const missing = [
+        (data.name || data.fullName || pastedTitle) ? '' : 'nama produk',
+        data.orders == null ? 'Pesanan' : '',
+        data.ctr == null ? 'CTR' : '',
+        data.creators == null ? 'Jumlah Kreator' : '',
+        data.cart == null ? 'Add to Cart' : ''
+      ].filter(Boolean);
+      const message = 'Hasil Gemini AI diterima. ' + (missing.length ? 'Periksa: ' + missing.join(', ') + '.' : 'Empat metrik terisi; periksa sebelum menyimpan.');
+      const error = $('product-editor-error');
+      if (error) { error.textContent = missing.length ? 'Gemini belum membaca dengan yakin: ' + missing.join(', ') + '.' : ''; error.classList.toggle('hidden', !missing.length); }
+      if (status) status.textContent = message;
+      say(message, missing.length ? 'text-amber-300' : 'text-emerald-300');
+    } catch (e) {
+      console.error('Gemini AI screenshot gagal:', e);
+      const message = 'Gemini AI gagal: ' + String(e && e.message || 'Kesalahan tidak diketahui') + '. OCR tidak dijalankan. Periksa konfigurasi/koneksi lalu coba lagi.';
+      if (status) status.textContent = message;
+      say(message, 'text-rose-400');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Baca Screenshot dengan AI'; }
+    }
+  }
+
   window.openStockModal=openStockModal;
   window.closeStockModal=closeStockModal;
   window.saveContentStock=saveContentStock;
