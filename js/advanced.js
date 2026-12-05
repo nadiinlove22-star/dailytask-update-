@@ -398,514 +398,127 @@
     }
     renderAnalysisTab();
   }
+  function getContentStockData() {
+    if (!progressData || typeof progressData !== 'object') return {};
+    if (!progressData.__contentStock || typeof progressData.__contentStock !== 'object') progressData.__contentStock = {};
+    return progressData.__contentStock;
+  }
+  function getNoteUploadCount(note) {
+    const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
+    const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
+    return Object.keys(doneSlots).filter(key=>{
+      if(doneSlots[key]!==true||!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}:\\d{2}$/.test(key)) return false;
+      const split=key.split('_'), dateKey=split[0], time=split[1], code=slotProducts[key];
+      if(code) {
+        const assigned=productAssignments[dateKey+'_'+code];
+        if(assigned) return String(assigned)===String(note.id);
+        return String(slotNoteIds[key]||'')===String(note.id);
+      }
+      if(String(slotNoteIds[key]||'')===String(note.id)) return true;
+      const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
+      const startDate=affiliateGridStartDate();
+      const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
+      const sequence=affiliateSequenceForDay(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
+      const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
+      return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
+    }).length;
+  }
+  function estimateContentVideos(rawSeconds) {
+    const seconds=Math.max(0,Math.floor(Number(rawSeconds)||0));
+    const unusable=Math.floor(seconds/360)*30;
+    const usable=Math.max(0,seconds-unusable);
+    return {rawSeconds:seconds,usableSeconds:usable,min:Math.floor(usable/20),max:Math.floor(usable/13),expected:Math.round(usable/16.5)};
+  }
+  function formatDuration(seconds) {
+    const n=Math.max(0,Math.floor(seconds||0)), h=Math.floor(n/3600), m=Math.floor((n%3600)/60), sec=n%60;
+    return h ? h+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0') : m+':'+String(sec).padStart(2,'0');
+  }
+  function parseRecordingDuration(value) {
+    const parts=String(value||'').trim().split(':').map(Number);
+    if(!parts.length||parts.some(n=>!Number.isInteger(n)||n<0)) return 0;
+    if(parts.length===2&&parts[1]<60) return parts[0]*60+parts[1];
+    if(parts.length===3&&parts[1]<60&&parts[2]<60) return parts[0]*3600+parts[1]*60+parts[2];
+    return 0;
+  }
+  function openStockModal(noteId) {
+    const modal=$('content-stock-modal'), select=$('content-stock-product'), duration=$('content-stock-duration'), error=$('content-stock-error');
+    if(!modal||!select||!duration) return;
+    const notes=getNotes();
+    select.innerHTML='';
+    notes.forEach(note=>{
+      const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);
+    });
+    if(noteId) select.value=String(noteId);
+    duration.value='';
+    if(error){error.textContent='';error.classList.add('hidden');}
+    modal.classList.remove('hidden');modal.classList.add('flex');
+  }
+  function closeStockModal() {
+    const modal=$('content-stock-modal');if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+  }
+  async function saveContentStock() {
+    const select=$('content-stock-product'), duration=$('content-stock-duration'), error=$('content-stock-error');
+    const note=getNotes().find(n=>String(n.id)===String(select?.value));
+    const seconds=parseRecordingDuration(duration?.value);
+    const showError=message=>{if(error){error.textContent=message;error.classList.remove('hidden');}};
+    if(!note){showError('Pilih produk dari Catatan.');return;}
+    if(!seconds){showError('Masukkan durasi dengan format menit:detik, misalnya 25:00.');return;}
+    const uploads=getNoteUploadCount(note), stock=getContentStockData(), key=String(note.id);
+    const current=stock[key]||{history:[]};
+    const active=current.active;
+    if(active) {
+      const remaining=Math.max(0,Number(active.expected||0)-Math.max(0,uploads-Number(active.uploadsAtStart||0)));
+      if(remaining>0){showError('Stok lama masih diperkirakan tersisa '+remaining+' video. Habiskan dulu sebelum menambah rekaman baru.');return;}
+      current.history=Array.isArray(current.history)?current.history:[];
+      current.history.push({...active,uploadsAtEnd:uploads,finishedAt:new Date().toISOString()});
+    }
+    const estimate=estimateContentVideos(seconds);
+    if(!estimate.expected){showError('Durasi terlalu singkat untuk menghasilkan estimasi video.');return;}
+    current.active={...estimate,expected:estimate.expected,uploadsAtStart:uploads,createdAt:new Date().toISOString()};
+    stock[key]=current;
+    if(typeof saveData==='function'){
+      const ok=await saveData();
+      if(ok!==true){showError('Gagal menyimpan stok ke cloud. Coba lagi.');return;}
+    }
+    closeStockModal();renderAnalysisTab();
+  }
   function renderAnalysisTab() {
-    const host = $('analysis-products-list'); if (!host) return;
-    const all = getAnalysisProducts();
-    host.innerHTML = '';
-    const ranked = all.map(p => {
-      const score = productScore(p), trend = p.trend || {};
-      const hasAny = metricFields.some(m => hasMetric(trend[m.key]));
-      return { product:p, score, hasData:!!(p.updatedAt && hasAny), hasAny };
-    }).sort((a,b) => {
-      if (a.hasData !== b.hasData) return a.hasData ? -1 : 1;
-      if (a.score === null && b.score !== null) return 1;
-      if (b.score === null && a.score !== null) return -1;
-      return (b.score ?? -1) - (a.score ?? -1) || String(a.product.name).localeCompare(String(b.product.name));
+    const host=$('analysis-products-list');if(!host)return;
+    const notes=getNotes(), stock=getContentStockData();
+    host.innerHTML='';
+    const total=notes.length;
+    let low=0, empty=0, ready=0;
+    const rows=notes.map(note=>{
+      const uploads=getNoteUploadCount(note), batch=stock[String(note.id)]?.active||null;
+      const used=batch?Math.max(0,uploads-Number(batch.uploadsAtStart||0)):0;
+      const remaining=batch?Math.max(0,Number(batch.expected||0)-used):0;
+      if(!batch||remaining===0)empty++;else if(remaining<=15)low++;else ready++;
+      return {note,uploads,batch,used,remaining};
     });
-    const summary = $('analysis-summary');
-    if (summary) summary.textContent = all.length ? ranked.filter(x=>x.hasData).length + ' ada data · ' + ranked.filter(x=>!x.hasData).length + ' belum diinput · skor tertinggi di atas' : 'Tempel link produk di atas untuk mulai.';
-    if (!ranked.length) { host.innerHTML = '<div class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">Belum ada produk. Tempel link produk di atas.</div>'; return; }
-    const cards = document.createElement('div'); cards.className = 'flex flex-col gap-2';
-    ranked.forEach((entry, idx) => {
-      const p=entry.product, t=p.trend||{}, status=productStatus(entry.score);
-      const card=document.createElement('article');
-      card.className='w-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 p-2.5';
-      const top=document.createElement('div'); top.className='flex min-w-0 items-start gap-2';
-      const rank=document.createElement('div'); rank.className='flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-800 text-[9px] font-bold text-emerald-300'; rank.textContent=entry.hasData?'#'+(idx+1):'—';
-      const info=document.createElement('div'); info.className='min-w-0 flex-1';
-      const titleRow=document.createElement('div'); titleRow.className='flex min-w-0 items-start gap-1.5';
-      const name=document.createElement('button'); name.type='button'; name.className='min-w-0 flex-1 whitespace-normal break-words text-left text-[11px] leading-snug font-bold text-slate-100'; name.textContent=p.name||'Produk tanpa nama'; name.title='Klik judul untuk membuka tautan produk'; name.addEventListener('click',()=>{const link=safeProductUrl(p.url);if(link)window.open(link,'_blank','noopener,noreferrer');});
-      const actions=document.createElement('div'); actions.className='flex shrink-0 items-center gap-1';
-      const edit=document.createElement('button'); edit.type='button'; edit.className='flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 text-slate-300'; edit.textContent='✏️'; edit.title='Edit produk'; edit.setAttribute('aria-label','Edit produk'); edit.addEventListener('click',()=>openProductEditor(p.id));
-      const del=document.createElement('button'); del.type='button'; del.className='flex h-7 w-7 items-center justify-center rounded-md border border-rose-500/20 text-rose-400'; del.textContent='🗑️'; del.title='Hapus produk'; del.setAttribute('aria-label','Hapus produk'); del.addEventListener('click',()=>deleteAnalysisProduct(p.id));
-      actions.append(edit,del);
-      titleRow.append(name,actions);
-      const date=document.createElement('div'); date.className='mt-0.5 whitespace-normal break-words text-[9px] leading-snug text-slate-500'; date.textContent=entry.hasData?productDateLabel(p.updatedAt):'Metrik belum tersedia · '+(p.url?new URL(p.url).hostname:'link belum tersedia');
-      info.append(titleRow,date); top.append(rank,info);
-      const right=document.createElement('div'); right.className='flex max-w-[44%] shrink-0 flex-col items-end gap-1 text-right';
-      const score=document.createElement('span'); score.className='shrink-0 rounded-md px-1.5 py-1 text-[10px] font-extrabold '+(entry.score===null?'bg-amber-500/10 text-amber-300':entry.score>=80?'bg-emerald-500/15 text-emerald-300':entry.score>=65?'bg-yellow-500/15 text-yellow-300':'bg-rose-500/15 text-rose-300'); score.textContent=entry.score===null?'—':entry.score+'/100';
-      const analysis=document.createElement('div'); analysis.className='whitespace-normal break-words text-[9px] leading-tight font-semibold '+status.color; analysis.textContent=status.label;
-      const note=document.createElement('div'); note.className='whitespace-normal break-words text-[8px] leading-tight text-slate-500'; note.textContent=status.note;
-      right.append(score,analysis,note); top.append(right); card.append(top);
-      const detailToggle=document.createElement('button'); detailToggle.type='button'; detailToggle.className='flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-sm text-sky-300'; detailToggle.textContent='📈'; detailToggle.title='Lihat grafik dan detail data'; detailToggle.setAttribute('aria-label','Lihat grafik dan detail data');
-      const metrics=document.createElement('div'); metrics.className='mt-2 min-w-0 hidden border-t border-slate-800 pt-2';
-      detailToggle.addEventListener('click',()=>{const isHidden=metrics.classList.toggle('hidden');detailToggle.title=isHidden?'Lihat grafik dan detail data':'Tutup detail data';});
-      const scoreLine=document.createElement('div'); scoreLine.className='flex items-center justify-end gap-1'; scoreLine.append(score,detailToggle); right.prepend(scoreLine);
-      const history=Array.isArray(p.history)?p.history:[];
-      const chartTitle=document.createElement('div'); chartTitle.className='mb-1 text-[10px] font-semibold text-slate-300'; chartTitle.textContent='Grafik pesanan per input';
-      metrics.appendChild(chartTitle);
-      const chart=document.createElementNS('http://www.w3.org/2000/svg','svg'); chart.setAttribute('viewBox','0 0 300 76'); chart.setAttribute('width','100%'); chart.setAttribute('height','76'); chart.setAttribute('role','img'); chart.setAttribute('aria-label','Grafik perubahan pesanan');
-      const points=history.filter(s=>s&&s.trend&&hasMetric(s.trend.orders)).slice(-10);
-      if(points.length){
-        const max=Math.max(1,...points.map(s=>Number(s.trend.orders))), min=Math.min(...points.map(s=>Number(s.trend.orders)));
-        const coords=points.map((s,i)=>({x:points.length===1?150:10+i*280/(points.length-1),y:62-(Number(s.trend.orders)-min)/(max-min||1)*46,v:Number(s.trend.orders)}));
-        const axis=document.createElementNS(chart.namespaceURI,'path'); axis.setAttribute('d','M10 62 H290'); axis.setAttribute('stroke','#334155'); axis.setAttribute('stroke-width','1'); chart.appendChild(axis);
-        if(coords.length>1){const line=document.createElementNS(chart.namespaceURI,'polyline');line.setAttribute('points',coords.map(c=>c.x+','+c.y).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke','#38bdf8');line.setAttribute('stroke-width','2.5');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round');chart.appendChild(line);}
-        coords.forEach(c=>{const dot=document.createElementNS(chart.namespaceURI,'circle');dot.setAttribute('cx',c.x);dot.setAttribute('cy',c.y);dot.setAttribute('r','3');dot.setAttribute('fill','#38bdf8');chart.appendChild(dot);});
-        const label=document.createElementNS(chart.namespaceURI,'text');label.setAttribute('x','10');label.setAttribute('y','11');label.setAttribute('fill','#cbd5e1');label.setAttribute('font-size','9');label.textContent='Pesanan: '+coords[coords.length-1].v.toLocaleString('id-ID');chart.appendChild(label);
-      } else { const empty=document.createElementNS(chart.namespaceURI,'text');empty.setAttribute('x','150');empty.setAttribute('y','42');empty.setAttribute('text-anchor','middle');empty.setAttribute('fill','#64748b');empty.setAttribute('font-size','10');empty.textContent='Grafik muncul setelah data disimpan';chart.appendChild(empty); }
-      metrics.appendChild(chart);
-      const metricRow=document.createElement('div'); metricRow.className='grid grid-cols-4 gap-1 border-y border-slate-800 py-2';
-      [['CTR',compactMetric(t.ctr,'ctr')],['Pesanan',compactMetric(t.orders,'orders')],['Kreator',compactMetric(t.creators,'creators')],['Keranjang',compactMetric(t.cart,'cart')]].forEach(([label,value])=>{
-        const cell=document.createElement('div'); cell.className='min-w-0 text-center';
-        const l=document.createElement('div'); l.className='whitespace-normal break-words text-[8px] leading-tight text-slate-500'; l.textContent=label;
-        const v=document.createElement('div'); v.className='mt-1 whitespace-normal break-words text-[10px] leading-tight font-semibold text-slate-200'; v.textContent=value;
-        cell.append(l,v); metricRow.appendChild(cell);
-      });
-      metrics.appendChild(metricRow);
-      const detail=document.createElement('div'); detail.className='mt-2 grid grid-cols-1 gap-1 text-[9px] leading-snug text-slate-400';
-      const price=document.createElement('div'); price.textContent='Harga produk: '+(p.priceRupiah!=null?'Rp '+Number(p.priceRupiah).toLocaleString('id-ID'):'belum terbaca'); detail.appendChild(price);
-      const ps=p.trendPeriod&&p.trendPeriod.start, pe=p.trendPeriod&&p.trendPeriod.end;
-      const period=document.createElement('div'); period.textContent='Periode 7 hari: '+(ps||pe ? (ps||'?')+' sampai '+(pe||'?') : 'belum terbaca dari screenshot'); detail.appendChild(period);
-      const changes=p.trendChanges||{};
-      const changeLabel=(key,label,suffix='')=>{const v=changes[key]; if(v===null||v===undefined||v==='')return label+': perubahan belum terbaca'; const n=Number(v); return label+': '+(n>0?'↑ +':n<0?'↓ ':'')+n.toLocaleString('id-ID')+suffix;};
-      ['orders','ctr','creators','cart'].forEach(key=>{if(changes[key]!==undefined&&changes[key]!==null) {const row=document.createElement('div');row.textContent=changeLabel(key,{orders:'Perubahan pesanan',ctr:'Perubahan CTR',creators:'Perubahan kreator',cart:'Perubahan Add to Cart'}[key],key==='ctr'?' poin %':'');detail.appendChild(row);}});
-      const commission=p.commission||{};
-      if(commission.percent!=null||commission.amountRupiah!=null||commission.totalRupiah!=null){
-        const c=document.createElement('div'); c.className='mt-1 border-t border-slate-800 pt-1 text-slate-300';
-        c.textContent='Komisi: '+(commission.percent!=null?commission.percent+'%':'—')+' · per penjualan '+(commission.amountRupiah!=null?'Rp '+Number(commission.amountRupiah).toLocaleString('id-ID'):'—')+' · total '+(commission.totalRupiah!=null?'Rp '+Number(commission.totalRupiah).toLocaleString('id-ID'):'—'); detail.appendChild(c);
-      }
-      const ai=p.aiAnalysis||{};
-      if(ai.summary){const s=document.createElement('div');s.className='mt-1 rounded-lg bg-slate-800/70 p-2 text-slate-300';s.textContent='Analisa AI: '+ai.summary;detail.appendChild(s);}
-      if(ai.recommendation){const r=document.createElement('div');r.className='text-sky-300';r.textContent='Saran: '+ai.recommendation;detail.appendChild(r);}
-      metrics.appendChild(detail); card.append(metrics);
-      cards.appendChild(card);
+    const summary=$('analysis-summary');
+    if(summary)summary.textContent=total+' produk dari Catatan · '+ready+' stok cukup · '+low+' stok menipis · '+empty+' perlu rekam / belum ada stok';
+    if(!rows.length){host.innerHTML='<div class="rounded-xl border border-dashed border-slate-700 p-5 text-center text-xs text-slate-400">Belum ada produk di Catatan. Tambahkan produk melalui tab Catatan terlebih dahulu.</div>';return;}
+    rows.sort((a,b)=>a.remaining-b.remaining||a.note.name.localeCompare(b.note.name));
+    rows.forEach(({note,uploads,batch,used,remaining})=>{
+      const card=document.createElement('article');card.className='rounded-xl border border-slate-800 bg-slate-900/75 p-3';
+      const top=document.createElement('div');top.className='flex items-start justify-between gap-2';
+      const name=document.createElement('div');name.className='min-w-0 flex-1 text-sm font-bold text-slate-100 break-words';name.textContent=note.name||'Produk tanpa nama';
+      const badge=document.createElement('span');badge.className='shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold '+(!batch||remaining===0?'bg-rose-500/15 text-rose-300':remaining<=15?'bg-amber-500/15 text-amber-300':'bg-emerald-500/15 text-emerald-300');badge.textContent=!batch?'Belum ada stok':remaining===0?'Stok habis':remaining<=15?'Stok menipis':'Stok tersedia';
+      top.append(name,badge);
+      const stats=document.createElement('div');stats.className='mt-2 grid grid-cols-2 gap-2';
+      const uploaded=document.createElement('div');uploaded.className='rounded-lg bg-slate-800/70 p-2';uploaded.innerHTML='<div class="text-[10px] text-slate-400">Sudah upload</div>';const uploadedVal=document.createElement('div');uploadedVal.className='mt-0.5 text-lg font-extrabold text-slate-100 tabular-nums';uploadedVal.textContent=String(uploads);uploaded.append(uploadedVal);
+      const left=document.createElement('div');left.className='rounded-lg bg-slate-800/70 p-2';left.innerHTML='<div class="text-[10px] text-slate-400">Estimasi sisa video</div>';const leftVal=document.createElement('div');leftVal.className='mt-0.5 text-lg font-extrabold text-emerald-300 tabular-nums';leftVal.textContent=batch?String(remaining):'—';left.append(leftVal);stats.append(uploaded,left);
+      const details=document.createElement('p');details.className='mt-2 text-[10px] leading-relaxed text-slate-400';
+      details.textContent=batch?'Rekaman '+formatDuration(batch.rawSeconds)+' · estimasi awal '+batch.expected+' video ('+batch.min+'–'+batch.max+') · terpakai dari batch ini '+used:'Belum ada data rekaman. Tambahkan durasi untuk mulai menghitung stok.';
+      const action=document.createElement('button');action.type='button';action.className='mt-3 w-full rounded-lg px-3 py-2 text-xs font-semibold '+(batch&&remaining>0?'bg-slate-800 text-slate-500':'bg-emerald-600 text-white');action.textContent=batch&&remaining>0?'Habiskan stok lama dulu':'＋ Tambah stok rekaman';action.disabled=!!(batch&&remaining>0);action.addEventListener('click',()=>openStockModal(note.id));
+      card.append(top,stats,details,action);
+      if(batch&&remaining===0){const hint=document.createElement('p');hint.className='mt-2 text-[10px] text-amber-300';hint.textContent='Stok batch ini sudah habis. Kamu bisa menambahkan hasil rekaman berikutnya.';card.append(hint);}
+      host.appendChild(card);
     });
-    host.appendChild(cards);
   }
-  function productNameFromUrl(url) {
-    try {
-      const u = new URL(url);
-      const parts = u.pathname.split('/').filter(Boolean);
-      let candidate = decodeURIComponent(parts[parts.length-1] || '').replace(/[-_]+/g,' ').replace(/\.(html?|php)$/i,'').replace(/\?.*$/,'').trim();
-      candidate = candidate.replace(/\b(?:product|item|goods)\s*\d+\b/ig, '').replace(/\b\d{8,}\b/g, '').replace(/\s+/g, ' ').trim();
-      if (/^product\s*\d+$/i.test(candidate) || /^\d+$/.test(candidate) || candidate.length < 3) candidate = '';
-      return candidate.slice(0,120);
-    } catch (_) { return ''; }
-  }
-  async function addProductFromPastedLink() {
-    const input = $('analysis-paste-url'), feedback = $('analysis-paste-feedback');
-    const pastedText = String(input && input.value || '').replace(/\s+/g, ' ').trim();
-    // Clipboard text can contain both a product title and URL; separate them before validating.
-    const urlMatch = pastedText.match(/https?:\/\/[^\s<>"']+/i);
-    const extractedUrl = urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : pastedText;
-    const url = safeProductUrl(extractedUrl);
-    const titleBeforeUrl = urlMatch ? pastedText.slice(0, pastedText.indexOf(urlMatch[0])).trim() : '';
-    const pastedName = titleBeforeUrl
-      .replace(/^[\s|—–:-]+|[\s|—–:-]+$/g, '')
-      .split(/\s+/).filter(Boolean).slice(0, 4).join(' ');
-    const say = (message, kind='text-slate-500') => { if(feedback){feedback.textContent=message;feedback.className='mt-2 text-[10px] '+kind;} };
-    if (!url) { say('Tempel teks nama produk beserta link HTTPS, atau link produk HTTPS yang valid.', 'text-rose-400'); return; }
-    const existing = getAnalysisProducts().find(p => safeProductUrl(p.url) === url);
-    if (existing) { say('Link ini sudah ada di daftar. Membuka edit produk.', 'text-amber-300'); openProductEditor(existing.id); return; }
-    const button = document.querySelector('button[onclick="addProductFromPastedLink()"]');
-    if (button) { button.disabled=true; button.textContent='Mencari…'; }
-    say('Sedang mencoba membaca nama dan metadata dari halaman produk…');
-    let metadata = null, metadataError = '';
-    try {
-      if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.functions) {
-        const result = await supabaseClient.functions.invoke('product-metadata', { body: { url } });
-        if (!result.error && result.data && result.data.ok) metadata = result.data;
-        else if (result.error) { metadataError = result.error.message || 'Permintaan metadata gagal.'; console.warn('Metadata produk:', metadataError); }
-        else if (result.data && result.data.error) metadataError = result.data.error;
-      }
-    } catch (e) { metadataError = String(e && e.message || 'Koneksi metadata tidak tersedia.'); console.warn('Metadata produk tidak tersedia:', e); }
-    const guessedName = productNameFromUrl(url);
-    const cleanTitle = value => {
-      const title = String(value || '').replace(/\s+/g, ' ').trim();
-      if (!title || /security check|verify (that )?you are human|captcha|access denied|just a moment|checking your browser|robot or human|periksa keamanan|verifikasi keamanan/i.test(title)) return '';
-      return title;
-    };
-    const productTitle = cleanTitle(pastedName) || cleanTitle(metadata && metadata.title) || cleanTitle(guessedName);
-    const item = {
-      id:'prod-'+Date.now(),
-      name:productTitle || 'Nama produk belum terbaca',
-      url,
-      trend:{orders:null,ctr:null,creators:null,cart:null},
-      updatedAt:null,
-      metadata: metadata ? {description:metadata.description||'',image:metadata.image||'',price:metadata.price||'',currency:metadata.currency||''} : null
-    };
-    getAnalysisProducts().push(item);
-    if (typeof saveData === 'function') {
-      const ok = await saveData();
-      if (!ok) {
-        progressData.__analysisProducts = getAnalysisProducts().filter(p=>String(p.id)!==String(item.id));
-        say('Gagal menyimpan produk. Periksa koneksi lalu coba lagi.', 'text-rose-400');
-        if (button) {button.disabled=false;button.textContent='Tambah';}
-        return;
-      }
-    }
-    input.value='';
-    closeAddProductModal();
-    renderAnalysisTab();
-    if (productTitle) {
-      say(pastedName ? 'Nama dan link berhasil dipisahkan otomatis. Nama diambil maksimal 4 kata dari teks sebelum link.' : (metadata && cleanTitle(metadata.title) ? 'Nama produk berhasil dibaca dari metadata halaman. Statistik performa belum diambil otomatis.' : 'Nama diambil dari metadata atau link, bukan diverifikasi dari halaman. Statistik performa belum diambil otomatis.'), 'text-emerald-300');
-    } else {
-      say('TikTok menampilkan Security Check atau tidak memberikan nama produk. Link tersimpan, tetapi nama tidak ditebak. Buka Edit produk dan isi nama yang benar. '+(metadataError ? metadataError+' ' : '')+'CTR, pesanan, add-to-cart, dan kreator belum terhubung ke sumber data resmi.', 'text-amber-300');
-      openProductEditor(item.id);
-    }
-    if (button) {button.disabled=false;button.textContent='Tambah';}
-  }
-  // OCR screenshot runs in the browser. It reads visible text; extracted values must be reviewed before saving.
-  let analysisOcrWorkerPromise = null;
-  function loadAnalysisOcr() {
-    if (window.Tesseract) return Promise.resolve(window.Tesseract);
-    if (analysisOcrWorkerPromise) return analysisOcrWorkerPromise;
-    analysisOcrWorkerPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-      script.async = true;
-      script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Pustaka OCR tidak tersedia.'));
-      script.onerror = () => reject(new Error('Gagal memuat OCR. Periksa koneksi internet lalu coba lagi.'));
-      document.head.appendChild(script);
-    });
-    return analysisOcrWorkerPromise;
-  }
-  function parseAnalysisScreenshotText(text) {
-    const lines = String(text || '').split(/\r?\n/)
-      .map(s => s.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-    const labelRules = {
-      // Match metric labels, not any mention of these words elsewhere in the screenshot.
-      orders: /\b(?:pesanan|orders?|jumlah\s+penjualan|total\s+pesanan)\b/i,
-      ctr: /\b(?:CTR|click.?through.?rate|rasio klik(?: tayang)?|rasio klik)\b/i,
-      creators: /\b(?:jumlah\s+kreator|jumlah\s+creator(?:s)?|affiliate\s+creator(?:s)?|creator\s+affiliate)\b/i,
-      cart: /\b(?:pembeli|memasukkan|menambahkan|masuk\s+ke|add.?to.?cart|cart\s+adds?|keranjang|tambah(?:kan)?|ditambahkan|produk\s+ditambahkan)\b/i
-    };
-    const metricKeys = Object.keys(labelRules);
-    const unrelatedMetric = /\b(?:views?|tayangan|ditonton|penayangan|video|likes?|suka|komentar|comments?|shares?|dibagikan|impressions?|jangkauan|kreator\s+challenge|tren\s+produk|7\s+hari\s+terakhir)\b/i;
-    const parseNumber = raw => {
-      const match = String(raw || '').match(/(\d[\d.,]*)(?:\s*([KMB]))?\s*(%|％)?/i);
-      if (!match) return null;
-      let token = match[1].replace(/\s/g, '');
-      if (/^\d{1,3}(?:\.\d{3})+$/.test(token)) token = token.replace(/\./g, '');
-      else if (/^\d{1,3}(?:,\d{3})+$/.test(token)) token = token.replace(/,/g, '');
-      else token = token.replace(',', '.');
-      let value = Number(token);
-      const suffix = String(match[2] || '').toLowerCase();
-      if (suffix === 'k') value *= 1e3;
-      if (suffix === 'm') value *= 1e6;
-      if (suffix === 'b') value *= 1e9;
-      return Number.isFinite(value) && value >= 0 ? value : null;
-    };
-    const isNumericOnly = line => /^\s*\d[\d.,]*\s*[KMB]?\s*%?\s*$/i.test(String(line || ''));
-    const findMetric = key => {
-      const rule = labelRules[key];
-      const readValue = raw => {
-        const source = String(raw || '');
-        if (key === 'ctr') {
-          const match = source.match(/(\d[\d.,]*)\s*(?:%|％)/);
-          return match ? parseNumber(match[1]) : null;
-        }
-        return parseNumber(source);
-      };
-      // Prefer a value on the same line as its own label; stop before another metric label.
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const label = rule.exec(line);
-        if (!label) continue;
-        let tail = line.slice(label.index + label[0].length);
-        const otherLabels = metricKeys.filter(k => k !== key)
-          .map(k => labelRules[k].exec(tail)).filter(Boolean).sort((a,b) => a.index-b.index);
-        if (otherLabels.length) tail = tail.slice(0, otherLabels[0].index);
-        const inline = readValue(tail);
-        if (inline !== null) return inline;
-        const before = readValue(line.slice(0, label.index));
-        if (before !== null) return before;
-        // A value below a label is valid only before the next metric label.
-        // This avoids borrowing the neighboring card's value in a 2x2 layout.
-        for (let j = i + 1; j < Math.min(i + 4, lines.length); j++) {
-          const next = lines[j];
-          if (unrelatedMetric.test(next)) break;
-          if (metricKeys.some(k => labelRules[k].test(next))) break;
-          if (key === 'ctr') {
-            const pct = readValue(next);
-            if (pct !== null) return pct;
-          } else if (isNumericOnly(next)) {
-            const value = readValue(next);
-            if (value !== null) return value;
-          }
-          if (next.length > 55 || /[A-Za-zÀ-ÿ]{3,}/.test(next)) break;
-        }
-      }
-      return null;
-    };
-
-    const shopBadge = /\b(?:mall|power\s*shop|powershop|beli\s*lokal|belilokal|official\s*store|star\s*shop)\b/i;
-    const ignored = /^(?:analisa|analisis|tren|trend|statistik|produk|product|tiktok shop|data|7 hari|7 days|overview|ringkasan|performa produk|product performance|produk terlaris|mall|power\s*shop|powershop|beli\s*lokal|belilokal|official\s*store|star\s*shop)$/i;
-    const metricLine = line => metricKeys.some(key => labelRules[key].test(line)) ||
-      /\b(?:revenue|pendapatan|klik|views|tayangan|komisi|gmv|conversion|konversi|stok|harga|rp\s?\d|terjual)\b/i.test(line);
-    const plausibleTitle = line => {
-      const clean = String(line || '').replace(/^[•·|\-–—]+\s*/, '').trim();
-      return clean.length >= 4 && clean.length <= 180 &&
-        !ignored.test(clean) && !metricLine(clean) &&
-        !/^https?:/i.test(clean) &&
-        !/^\d[\d.,]*\s*(?:%|K|M|B)?$/i.test(clean) &&
-        !/^(?:Rp\s*)?[\d.,]+(?:\s*(?:rb|ribu|jt|juta))?$/i.test(clean);
-    };
-
-    // Judul produk berada pada bagian setelah "Ringkasan" dan menempel pada label toko.
-    // Jangan mengambil label toko/judul yang muncul di bagian lain screenshot.
-    let name = '';
-    const summaryIndex = lines.findIndex(line => /\bringkasan\b/i.test(line));
-    if (summaryIndex >= 0) {
-      for (let i = summaryIndex; i < lines.length; i++) {
-        const line = lines[i];
-        const match = line.match(shopBadge);
-        if (!match) continue;
-        const remainder = line.slice(match.index + match[0].length)
-          .replace(/^[\s:|·•\-–—]+/, '').trim();
-        if (plausibleTitle(remainder)) { name = remainder; break; }
-        // Some OCR engines split the shop badge and product title into adjacent lines.
-        for (let j = i + 1; j <= Math.min(i + 2, lines.length - 1); j++) {
-          const next = lines[j];
-          if (shopBadge.test(next) || metricLine(next) || /\bringkasan\b/i.test(next)) break;
-          if (plausibleTitle(next)) { name = next; break; }
-          if (next.length > 180) break;
-        }
-        if (name) break;
-      }
-    }
-    name = name.replace(/^[•·|\-–—]+\s*/, '').trim();
-    if (name && name === name.toLocaleUpperCase('id-ID') && /[A-ZÀ-Þ]/.test(name)) {
-      name = name.toLocaleLowerCase('id-ID').replace(/(^|[\s/\-(])([a-zà-ÿ])/g, (m, lead, letter) => lead + letter.toLocaleUpperCase('id-ID'));
-    }
-    return { name, orders: findMetric('orders'), ctr: findMetric('ctr'), creators: findMetric('creators'), cart: findMetric('cart') };
-  }
-  // Prefer OCR word coordinates over flattened text: metric cards are arranged in a 2x2 grid,
-  // so their values must be matched to labels in the same horizontal card.
-  function parseAnalysisScreenshotLayout(data) {
-    const words=(data&&data.words||[]).filter(w=>w&&String(w.text||'').trim()&&w.bbox&&
-      Number.isFinite(w.bbox.x0)&&Number.isFinite(w.bbox.x1)&&Number.isFinite(w.bbox.y0)&&Number.isFinite(w.bbox.y1))
-      .map(w=>({...w,text:String(w.text).trim(),cx:(w.bbox.x0+w.bbox.x1)/2,cy:(w.bbox.y0+w.bbox.y1)/2}));
-    if(words.length<4) return null;
-    const sorted=[...words].sort((a,b)=>a.cy-b.cy||a.bbox.x0-b.bbox.x0);
-    const rows=[];
-    for(const w of sorted){
-      const tolerance=Math.max(7,(w.bbox.y1-w.bbox.y0)*0.55);
-      let row=rows.find(r=>Math.abs(r.cy-w.cy)<=tolerance);
-      if(!row){row={cy:w.cy,words:[]};rows.push(row);}
-      row.words.push(w); row.cy=row.words.reduce((sum,x)=>sum+x.cy,0)/row.words.length;
-    }
-    rows.sort((a,b)=>a.cy-b.cy);
-    rows.forEach(r=>{r.words.sort((a,b)=>a.bbox.x0-b.bbox.x0);r.text=r.words.map(w=>w.text).join(' ').replace(/\s+/g,' ').trim();});
-    const rules={
-      orders:/\b(?:pesanan|orders?|jumlah\s+penjualan|total\s+pesanan)\b/i,
-      ctr:/\b(?:CTR|click.?through.?rate|rasio\s+klik(?:\s+tayang)?)\b/i,
-      creators:/\b(?:(?:jumlah\s+)?kreator(?:\s+aktif)?|(?:jumlah\s+)?creators?|affiliate\s+creator(?:s)?|creator\s+affiliate)\b/i,
-      // TikTok Shop labels can wrap: "Pembeli yang menambahkan ke" / "keranjang".
-      // Match each distinctive fragment so the bottom-right card still gets an anchor.
-      cart:/\b(?:pembeli|menambahkan|memasukkan|masuk\s+ke|add.?to.?cart|cart\s+adds?|keranjang|tambah(?:kan)?|ditambahkan|produk\s+ditambahkan)\b/i
-    };
-    // Keep this filter local to the layout parser; it runs independently from the text parser.
-    const unrelatedMetric = /\b(?:views?|tayangan|ditonton|penayangan|video|likes?|suka|komentar|comments?|shares?|dibagikan|impressions?|jangkauan|kreator\s+challenge|tren\s+produk|7\s+hari\s+terakhir)\b/i;
-    const parseNum=(text,key)=>{
-      const src=String(text||'');
-      const m=key==='ctr'?src.match(/(\d[\d.,]*)\s*(?:%|％)/):src.match(/(\d[\d.,]*)(?:\s*([KMB]))?/i);
-      if(!m)return null;
-      let t=m[1];
-      if(/^\d{1,3}(?:\.\d{3})+$/.test(t))t=t.replace(/\./g,'');
-      else if(/^\d{1,3}(?:,\d{3})+$/.test(t))t=t.replace(/,/g,'');
-      else t=t.replace(',','.');
-      let n=Number(t);const suf=String(m[2]||'').toLowerCase();
-      if(suf==='k')n*=1e3;if(suf==='m')n*=1e6;if(suf==='b')n*=1e9;
-      return Number.isFinite(n)&&n>=0?n:null;
-    };
-    const findPhraseCenter=(row,match)=>{
-      // Map the matched phrase's character span back to OCR words, retaining their real x coordinates.
-      let cursor=0;const spans=[];
-      row.words.forEach(w=>{const start=cursor;const end=start+w.text.length;spans.push({w,start,end});cursor=end+1;});
-      const hitStart=match.index,hitEnd=hitStart+match[0].length;
-      const hit=spans.filter(s=>s.end>hitStart&&s.start<hitEnd).map(s=>s.w);
-      if(hit.length)return (Math.min(...hit.map(w=>w.bbox.x0))+Math.max(...hit.map(w=>w.bbox.x1)))/2;
-      return row.words[0]?.cx||0;
-    };
-    const out={name:'',orders:null,ctr:null,creators:null,cart:null};
-    const found=[];
-    rows.forEach((row,ri)=>{
-      for(const key of Object.keys(rules)){
-        const re=new RegExp(rules[key].source,rules[key].flags);const match=re.exec(row.text);
-        if(!match)continue;
-        // Add-to-cart label is long and often fragmented by OCR. Use the whole row
-        // as its anchor so the count below the bottom-right card stays in the same column.
-        const x=key==='cart' ? row.words.reduce((sum,w)=>sum+w.cx,0)/row.words.length : findPhraseCenter(row,match);
-        const tail=row.text.slice(match.index+match[0].length);
-        // Only accept an inline metric value when it is the first token after the label.
-        // OCR rows often flatten the delta below the value (e.g. "Jumlah kreator 6,4K ▲ 459");
-        // searching the whole tail can accidentally select the delta instead of the total.
-        const inlineMatch=tail.match(/^\s*[:：]?\s*(\d[\d.,]*(?:\s*[KMB])?\s*(?:%|％)?)(?=\s|$)/i);
-        const inline=inlineMatch?parseNum(inlineMatch[1],key):null;
-        if(inline!==null&&(key!=='ctr'||/%|％/.test(inlineMatch[1])))out[key]=inline;
-        found.push({key,ri,x});
-      }
-    });
-    // Associate values spatially. OCR commonly breaks a long label such as
-    // "Pembeli yang memasukkan ke keranjang" into several adjacent rows.
-    // A repeated fragment of the SAME label is not a boundary; only a different
-    // metric label can stop a search. This prevents the cart value being lost
-    // when its label is split, and prevents values leaking between cards.
-    for(const label of found){
-      if(out[label.key]!==null)continue;
-      const sameKeyRows=found.filter(x=>x.key===label.key && Math.abs(x.ri-label.ri)<=2);
-      const anchorX=sameKeyRows.length
-        ? sameKeyRows.reduce((sum,x)=>sum+x.x,0)/sameKeyRows.length
-        : label.x;
-      const lastLabelRow=Math.max(label.ri,...sameKeyRows.map(x=>x.ri));
-      for(let ri=lastLabelRow+1;ri<Math.min(rows.length,lastLabelRow+8);ri++){
-        const row=rows[ri];
-        const otherMetric=found.some(x=>x.key!==label.key && x.ri===ri);
-        if(otherMetric)break;
-        // Ignore further fragments of the same label, but do not treat them as data.
-        if(rules[label.key].test(row.text))continue;
-        if(unrelatedMetric.test(row.text))break;
-        // Change indicators (▲/▼ and their values) are a separate row beneath the
-        // main metric. Never treat that row as the metric value itself.
-        if(/[▲▼▴▾↑↓]/.test(row.text) || /\b(?:naik|turun|perubahan|change)\b/i.test(row.text)) continue;
-        const candidates=row.words.map(w=>({w,n:parseNum(w.text,label.key)}))
-          .filter(x=>x.n!==null&&(label.key!=='ctr'||/%|％/.test(x.w.text))
-            &&(label.key==='ctr'||!['orders','creators','cart'].includes(label.key)||Number.isInteger(x.n))
-            // The value belongs directly below its label in the same card column.
-            &&Math.abs(x.w.cx-anchorX)<=Math.max(90,(row.words.reduce((m,w)=>Math.max(m,w.bbox.x1),0)-row.words.reduce((m,w)=>Math.min(m,w.bbox.x0),Infinity))*0.38));
-        if(!candidates.length)continue;
-        candidates.sort((a,b)=>{
-          const dy=a.w.bbox.y0-b.w.bbox.y0;
-          if(Math.abs(dy)>1)return dy;
-          return Math.abs(a.w.cx-anchorX)-Math.abs(b.w.cx-anchorX);
-        });
-        const pick=candidates[0];
-        // Reject a number clearly closer to a neighboring metric card's label.
-        const peers=found.filter(x=>x.key!==label.key && Math.abs(x.ri-label.ri)<=2);
-        const peer=peers.sort((a,b)=>Math.abs(a.x-pick.w.cx)-Math.abs(b.x-pick.w.cx))[0];
-        if(peer && Math.abs(pick.w.cx-peer.x)+8 < Math.abs(pick.w.cx-anchorX)) break;
-        out[label.key]=pick.n;break;
-      }
-    }
-    const badge=/\b(?:mall|power\s*shop|powershop|beli\s*lokal|belilokal|official\s*store|star\s*shop)\b/i;
-    const summary=rows.findIndex(r=>/\bringkasan\b/i.test(r.text));
-    if(summary>=0){
-      for(let i=summary;i<rows.length;i++){
-        const row=rows[i],m=badge.exec(row.text);if(!m)continue;
-        const before=row.text.slice(0,m.index).replace(/^[\s:|·•\-–—]+|[\s:|·•\-–—]+$/g,'').trim();
-        const after=row.text.slice(m.index+m[0].length).replace(/^[\s:|·•\-–—]+/,'').trim();
-        const plausibleName=t=>t.length>=4&&t.length<=180&&
-          !/\bringkasan\b/i.test(t)&&!Object.values(rules).some(re=>re.test(t))&&
-          !/\b(?:statistik|analisis|tren|pesanan|produk terlaris)\b/i.test(t)&&
-          !/^\d[\d.,]*\s*(?:%|K|M|B)?$/i.test(t);
-        // In some seller dashboards the product title is BEFORE the Mall/PowerShop badge;
-        // in others OCR places it after the badge. Test both sides, never the badge itself.
-        if(plausibleName(before)){out.name=before;break;}
-        if(plausibleName(after)){out.name=after;break;}
-        const badgeX=findPhraseCenter(row,m);
-        const right=row.words.filter(w=>w.cx>badgeX+2).map(w=>w.text).join(' ').trim();
-        if(right.length>=4&&!Object.values(rules).some(re=>re.test(right))){out.name=right;break;}
-        for(let j=i+1;j<=Math.min(i+2,rows.length-1);j++){
-          const t=rows[j].text;
-          if(badge.test(t)||Object.values(rules).some(re=>re.test(t))||/\bringkasan\b/i.test(t))break;
-          if(t.length>=4&&t.length<=180&&!/^\d[\d.,]*$/.test(t)){out.name=t;break;}
-        }
-        if(out.name)break;
-      }
-    }
-    out.name=out.name.replace(/^[•·|\-–—]+/,'').trim();
-    return out;
-  }
-
-  async function readAnalysisScreenshot() {
-    const fileInput = $('analysis-screenshot'), file = fileInput && fileInput.files && fileInput.files[0];
-    const urlInput = $('analysis-paste-url'), feedback = $('analysis-paste-feedback');
-    const preview = $('analysis-screenshot-preview'), img = $('analysis-screenshot-image');
-    const status = $('analysis-screenshot-status'), button = $('analysis-read-screenshot');
-    const say = (message, kind='text-slate-400') => {
-      if (feedback) { feedback.textContent = message; feedback.className = 'mt-2 text-[10px] ' + kind; }
-    };
-    if (!file || !/^image\//i.test(file.type)) { say('Pilih screenshot berupa gambar terlebih dahulu.', 'text-rose-400'); return; }
-    if (file.size > 12 * 1024 * 1024) { say('Ukuran gambar terlalu besar. Gunakan screenshot di bawah 12 MB.', 'text-rose-400'); return; }
-    const pasted = String(urlInput && urlInput.value || '').replace(/\s+/g, ' ').trim();
-    const urlMatch = pasted.match(/https?:\/\/[^\s<>"']+/i);
-    const productUrl = safeProductUrl(urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : pasted);
-    const pastedTitle = urlMatch ? pasted.slice(0, pasted.indexOf(urlMatch[0])).trim().replace(/^[\s|—–:-]+|[\s|—–:-]+$/g, '').split(/\s+/).filter(Boolean).slice(0,4).join(' ') : '';
-    if (preview) preview.classList.remove('hidden');
-    if (img) img.src = URL.createObjectURL(file);
-    if (button) { button.disabled = true; button.textContent = 'Membaca dengan AI…'; }
-    if (status) status.textContent = 'Mengirim screenshot ke Gemini AI…';
-    say('Hanya Gemini AI yang digunakan. OCR dinonaktifkan.', 'text-sky-300');
-    try {
-      if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) throw new Error('Koneksi Supabase belum tersedia.');
-      const imageDataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Gagal memuat gambar.'));
-        reader.readAsDataURL(file);
-      });
-      const response = await supabaseClient.functions.invoke('analyze-product-screenshot', { body: { image: imageDataUrl, productUrl: productUrl || '' } });
-      const data = response && response.data && response.data.data;
-      if (response.error || !response.data || !response.data.ok || !data) {
-        const payload = response && response.data || {};
-        const code = payload.errorCode || (response && response.error ? 'SUPABASE_FUNCTION_INVOKE_ERROR' : 'GEMINI_EMPTY_RESULT');
-        const stage = payload.stage ? ' tahap=' + payload.stage : '';
-        const http = payload.providerStatus ? ' HTTP_GEMINI=' + payload.providerStatus : '';
-        const detail = payload.providerDetail || payload.detail || '';
-        const message = payload.error || (response && response.error ? response.error.message : 'Gemini tidak mengembalikan hasil.');
-        throw new Error('KODE=' + code + stage + http + ': ' + message + (detail ? ' | Detail: ' + detail : ''));
-      }
-      const existing = productUrl ? getAnalysisProducts().find(p => safeProductUrl(p.url) === productUrl) : null;
-      closeAddProductModal();
-      if (existing) openProductEditor(existing.id);
-      else { openProductEditor(); $('product-editor-id').value = ''; }
-      $('product-editor-name').value = pastedTitle || String(data.name || data.fullName || '').trim();
-      $('product-editor-price').value = data.priceRupiah ?? '';
-      $('product-editor-url').value = productUrl || '';
-      $('product-editor-orders').value = data.orders ?? '';
-      $('product-editor-ctr').value = data.ctr ?? '';
-      $('product-editor-creators').value = data.creators ?? '';
-      $('product-editor-cart').value = data.cart ?? '';
-      $('product-editor-period-start').value = data.periodStart || '';
-      $('product-editor-period-end').value = data.periodEnd || '';
-      $('product-editor-trend-changes').value = JSON.stringify(data.changes || {});
-      // Isi persentase komisi secara deterministik bila screenshot menampilkan harga dan komisi per penjualan tetapi persentasenya tidak terbaca.
-      const detectedPrice = Number(data.priceRupiah);
-      const detectedCommissionAmount = Number(data.commissionAmountRupiah);
-      let detectedCommissionPercent = data.commissionPercent;
-      if ((detectedCommissionPercent === null || detectedCommissionPercent === undefined || detectedCommissionPercent === '') &&
-          Number.isFinite(detectedPrice) && detectedPrice > 0 &&
-          Number.isFinite(detectedCommissionAmount) && detectedCommissionAmount >= 0) {
-        detectedCommissionPercent = Math.round((detectedCommissionAmount / detectedPrice * 100) * 100) / 100;
-      }
-      $('product-editor-commission-percent').value = detectedCommissionPercent ?? '';
-      $('product-editor-commission-amount').value = data.commissionAmountRupiah ?? '';
-      $('product-editor-commission-total').value = data.commissionTotalRupiah ?? '';
-      window.__pendingProductAiAnalysis = data.aiAnalysis || null;
-      const missing = [
-        (data.name || data.fullName || pastedTitle) ? '' : 'nama produk',
-        data.orders == null ? 'Pesanan' : '',
-        data.ctr == null ? 'CTR' : '',
-        data.creators == null ? 'Jumlah Kreator' : '',
-        data.cart == null ? 'Add to Cart' : ''
-      ].filter(Boolean);
-      const message = 'Hasil Gemini AI diterima. ' + (missing.length ? 'Periksa: ' + missing.join(', ') + '.' : 'Empat metrik terisi; periksa sebelum menyimpan.');
-      const error = $('product-editor-error');
-      if (error) { error.textContent = missing.length ? 'Gemini belum membaca dengan yakin: ' + missing.join(', ') + '.' : ''; error.classList.toggle('hidden', !missing.length); }
-      if (status) status.textContent = message;
-      say(message, missing.length ? 'text-amber-300' : 'text-emerald-300');
-    } catch (e) {
-      console.error('Gemini AI screenshot gagal:', e);
-      const message = 'Gemini AI gagal: ' + String(e && e.message || 'Kesalahan tidak diketahui') + '. OCR tidak dijalankan. Periksa konfigurasi/koneksi lalu coba lagi.';
-      if (status) status.textContent = message;
-      say(message, 'text-rose-400');
-    } finally {
-      if (button) { button.disabled = false; button.textContent = 'Baca Screenshot dengan AI'; }
-    }
-  }
+  window.openStockModal=openStockModal;
+  window.closeStockModal=closeStockModal;
+  window.saveContentStock=saveContentStock;
   window.openAddProductModal = openAddProductModal;
   window.closeAddProductModal = closeAddProductModal;
   window.readAnalysisScreenshot = readAnalysisScreenshot;
