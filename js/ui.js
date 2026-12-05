@@ -1030,6 +1030,23 @@ function handleFreqChange(type) {
    TAB
    ========================================================= */
 
+function showTabRenderError(tabName, error, hostId) {
+    console.error('Gagal merender tab ' + tabName + ':', error);
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    host.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200';
+    const title = document.createElement('p');
+    title.className = 'font-bold';
+    title.textContent = 'Gagal menampilkan ' + tabName;
+    const detail = document.createElement('p');
+    detail.className = 'mt-1 break-words text-[10px] text-amber-100/80';
+    detail.textContent = error && error.message ? error.message : String(error || 'Kesalahan tidak diketahui');
+    box.append(title, detail);
+    host.appendChild(box);
+}
+
 function switchTab(tabName) {
 
     if (!['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(tabName)) tabName = 'tasks';
@@ -1070,15 +1087,24 @@ function switchTab(tabName) {
     }
 
     if (tabName === 'notes') {
-        if (typeof renderNotes === 'function') renderNotes();
+        try {
+            if (typeof window.renderNotes === 'function') window.renderNotes();
+            else throw new Error('Fungsi renderNotes tidak termuat');
+        } catch (err) { showTabRenderError('Catatan', err, 'notes-list'); }
     }
 
-    if (tabName === 'analysis' && typeof renderAnalysisTab === 'function') {
-        renderAnalysisTab();
+    if (tabName === 'analysis') {
+        try {
+            if (typeof window.renderAnalysisTab === 'function') window.renderAnalysisTab();
+            else throw new Error('Fungsi renderAnalysisTab tidak termuat');
+        } catch (err) { showTabRenderError('Analisa', err, 'analysis-products-list'); }
     }
 
     if (tabName === 'stats') {
-        if (typeof renderAffiliateSchedule === 'function') renderAffiliateSchedule();
+        try {
+            if (typeof window.renderAffiliateSchedule === 'function') window.renderAffiliateSchedule();
+            else throw new Error('Fungsi renderAffiliateSchedule tidak termuat');
+        } catch (err) { showTabRenderError('Jadwal', err, 'affiliate-grid-body'); }
     }
 }
 
