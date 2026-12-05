@@ -237,8 +237,15 @@
                 <div class="flex items-center justify-between"><h3 class="text-base font-bold text-white">Tambah Stok Rekaman</h3><button type="button" onclick="closeStockModal()" class="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-slate-300">✕</button></div>
                 <label class="text-xs text-slate-300" for="content-stock-product">Produk dari Catatan</label>
                 <select id="content-stock-product" required class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white"></select>
-                <label class="text-xs font-semibold text-slate-300" for="content-stock-duration">Durasi total rekaman mentah</label>
-                <input id="content-stock-duration" required inputmode="numeric" placeholder="Contoh: 25:00 (menit:detik)" class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white">
+                <label class="text-xs font-semibold text-slate-300">Durasi total rekaman mentah</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="text-[11px] text-slate-400" for="content-stock-minutes">Menit
+                    <input id="content-stock-minutes" type="number" min="0" step="1" inputmode="numeric" placeholder="0" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white">
+                  </label>
+                  <label class="text-[11px] text-slate-400" for="content-stock-seconds">Detik
+                    <input id="content-stock-seconds" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="0" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-sm text-white">
+                  </label>
+                </div>
                 <p class="text-[10px] text-slate-400">Aplikasi otomatis mengurangi 30 detik tiap 6 menit, lalu menghitung estimasi video berdurasi 13–20 detik.</p>
                 <p id="content-stock-error" class="hidden text-xs text-rose-400"></p>
                 <div class="flex gap-2"><button type="button" onclick="closeStockModal()" class="flex-1 rounded-lg bg-slate-800 py-2.5 text-sm text-slate-300">Batal</button><button type="submit" class="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-bold text-white">Hitung & Simpan</button></div>
@@ -459,7 +466,7 @@
 <script src="js/config.js?v=20261103-04"></script>
 <script src="js/storage.js?v=2026120607"></script>
 <script src="js/ui.js?v=2026120607"></script>
-<script src="js/advanced.js?v=2026120610"></script>
+<script src="js/advanced.js?v=2026120611"></script>
 <script src="js/app.js?v=20261027-57"></script>
 <script>
   if ('serviceWorker' in navigator) {
