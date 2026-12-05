@@ -59,6 +59,8 @@ async function loadDataFromSupabase(callback) {
         if (error) {
             console.error('Gagal memuat data cloud:', error.message);
             if (syncBadge) syncBadge.innerText = "● Gagal Memuat Cloud";
+            // Keep the current in-memory data untouched, but still finish UI initialization.
+            if (callback) callback();
             return;
         }
 
@@ -77,6 +79,16 @@ async function loadDataFromSupabase(callback) {
     } catch (err) {
         if (syncBadge) syncBadge.innerText = "● Offline";
     }
+
+    // Repaint data-driven tabs only after the cloud payload has been assigned.
+    // Each view is isolated so one rendering error cannot prevent the other tabs from loading.
+    [
+        ['Catatan', () => window.renderNotes && window.renderNotes()],
+        ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
+        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()]
+    ].forEach(([label, render]) => {
+        try { render(); } catch (err) { console.error('Gagal merender tab ' + label + ':', err); }
+    });
 
     if (callback) callback();
 }
