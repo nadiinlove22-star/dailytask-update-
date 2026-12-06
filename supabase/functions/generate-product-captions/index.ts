@@ -1,0 +1,129 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8"
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
+const requiredTags = ["#ViralDiShopeeVideo", "#RacunShopee", "#DiskonRacunShopee"];
+const clean = (v: unknown, max: number) => String(v === null || v === undefined ? "" : v).replace(/\u0000/g, "").trim().slice(0, max);
+
+function parseJson(raw: string) {
+  const cleaned = raw.trim().replace(/^\x60{3}(json)?\s*/i, "").replace(/\s*\x60{3}$/, "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("Gemini tidak mengembalikan JSON valid.");
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+function safeShopee(value: unknown) {
+  const source = clean(value, 1200).replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "");
+  const tags = (source.match(/#[A-Za-z0-9_\u00C0-\u024F]+/g) || []).filter((tag: string) =>
+    !requiredTags.some((required) => required.toLowerCase() === tag.toLowerCase())
+  );
+  let body = source.replace(/#[A-Za-z0-9_\u00C0-\u024F]+/g, " ").replace(/\s+/g, " ").trim();
+  const extras = Array.from(new Set(tags)).slice(0, 2);
+  const suffix = " " + requiredTags.concat(extras).join(" ");
+  const maxBody = Math.max(0, 150 - suffix.length);
+  if (body.length > maxBody) body = body.slice(0, maxBody).replace(/\s+\S*$/, "").trim();
+  return (body + suffix).trim().slice(0, 150);
+}
+function safeTikTok(value: unknown) {
+  return clean(value, 700).replace(/shopee/gi, "").replace(/\s+/g, " ").trim();
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ ok: false, error: "Gunakan POST." }, 405);
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) return json({ ok: false, errorCode: "GEMINI_API_KEY_MISSING", error: "Secret GEMINI_API_KEY tidak tersedia di Supabase." }, 200);
+  try {
+    const body = await req.json();
+    const productName = clean(body.productName, 120);
+    const description = clean(body.description, 1800);
+    if (!productName) return json({ ok: false, errorCode: "PRODUCT_NAME_REQUIRED", error: "Nama produk wajib diisi." }, 200);
+    if (description.length < 12) return json({ ok: false, errorCode: "DESCRIPTION_TOO_SHORT", error: "Deskripsi produk minimal 12 karakter." }, 200);
+
+    const prompt = [
+      "Kamu spesialis riset keyword dan copywriter e-commerce Indonesia. Lakukan riset web aktual memakai Google Search sebelum menulis.",
+      "NAMA PRODUK (juga judul produk Shopee, jangan buat judul baru): " + productName,
+      "DESKRIPSI PRODUK: " + description,
+      "Riset keyword TikTok dan Shopee secara TERPISAH: frasa pencarian, istilah produk, kebutuhan pembeli, dan pola konten yang relevan.",
+      "Jangan mengarang volume pencarian, ranking, tren, spesifikasi, klaim, harga, atau manfaat yang tidak didukung deskripsi atau sumber. Bila tidak ada data volume resmi, sebut keyword sebagai rekomendasi kualitatif.",
+      "Deskripsi pengguna adalah sumber fakta produk. Sumber web hanya untuk konteks kata kunci dan pola pencarian.",
+      "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan hashtag. Wajib ada #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee pada setiap variasi. Maksimal 2 hashtag tambahan yang relevan, jadi maksimal 5 hashtag total. Dilarang ada kata TikTok atau unsur TikTok. Nama produk sudah menjadi judul produk Shopee, jangan buat judul baru. Caption natural dan berorientasi pencarian serta niat beli.",
+      "TIKTOK: tepat 3 variasi caption + hashtag, bebas panjangnya, natural untuk video affiliate, keyword TikTok relevan. Dilarang ada kata Shopee atau unsur Shopee. Hindari klaim berlebihan dan testimoni rekaan.",
+      "Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
+      '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan riset dan keterbatasan data","keywords":{"shopee":["keyword 1"],"tiktok":["keyword 1"]}}',
+      "Bahasa Indonesia."
+    ].join("\n");
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90000);
+    let response: Response;
+    try {
+      response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt, tools: [{ type: "google_search" }] }),
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = clean(payload.error && payload.error.message, 260);
+      const message = response.status === 429 ? "Kuota Gemini atau Google Search sedang tercapai. Coba lagi nanti."
+        : (response.status === 401 || response.status === 403) ? "Kunci Gemini tidak valid atau akses Google Search belum tersedia."
+        : "Gemini gagal melakukan riset (HTTP " + response.status + ").";
+      return json({ ok: false, errorCode: "GEMINI_RESEARCH_ERROR", error: message, detail, providerStatus: response.status }, 200);
+    }
+
+    const textParts: string[] = [];
+    const citations: Array<{ title: string; url: string }> = [];
+    const steps = Array.isArray(payload.steps) ? payload.steps : [];
+    for (const step of steps) {
+      if (step && step.type === "model_output") {
+        const parts = Array.isArray(step.content) ? step.content : [];
+        for (const part of parts) {
+          if (part && part.type === "text" && typeof part.text === "string") {
+            textParts.push(part.text);
+            const annotations = Array.isArray(part.annotations) ? part.annotations : [];
+            for (const annotation of annotations) {
+              if (annotation && annotation.type === "url_citation" && /^https?:\/\//i.test(String(annotation.url || ""))) {
+                citations.push({ title: clean(annotation.title || annotation.url, 100), url: String(annotation.url) });
+              }
+            }
+          }
+        }
+      }
+    }
+    const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
+    if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
+    const parsed = parseJson(raw);
+    const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map(safeShopee) : [];
+    const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map(safeTikTok) : [];
+    if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v)) {
+      return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
+    }
+    const uniqueSources = Array.from(new Map(citations.map((c) => [c.url, c])).values()).slice(0, 8);
+    return json({
+      ok: true,
+      data: {
+        shopee, tiktok,
+        researchSummary: clean(parsed.researchSummary, 900),
+        keywords: {
+          shopee: Array.isArray(parsed.keywords && parsed.keywords.shopee) ? parsed.keywords.shopee.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : [],
+          tiktok: Array.isArray(parsed.keywords && parsed.keywords.tiktok) ? parsed.keywords.tiktok.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : []
+        },
+        sources: uniqueSources
+      },
+      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: true
+    });
+  } catch (error) {
+    const message = error && error.name === "AbortError" ? "Riset Gemini terlalu lama. Coba deskripsi lebih ringkas." : "Gagal memproses riset Gemini. Periksa koneksi lalu coba lagi.";
+    return json({ ok: false, errorCode: "EDGE_FUNCTION_EXCEPTION", error: message, detail: clean(error, 220) }, 200);
+  }
+});
