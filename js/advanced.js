@@ -1193,6 +1193,14 @@
     });
     wrap.append(label,select,status); host.prepend(wrap);
     refreshAffiliateProductAssignmentOptions(select);
+    // Restore the saved choice for this exact date + product code whenever the panel is reopened.
+    if(current && Array.from(select.options).some(option=>option.value===String(current))) {
+      select.value=String(current);
+      const savedNote=getSortedAffiliateProductNotes().find(note=>String(note.id)===String(current));
+      status.textContent='Tersimpan: '+(savedNote?.name||'Produk');
+    } else {
+      select.value='';
+    }
   }
 
   function showAffiliateProductTimes(dateKey, productCode) {
