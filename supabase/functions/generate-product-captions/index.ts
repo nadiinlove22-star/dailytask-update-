@@ -19,11 +19,11 @@ function parseJson(raw: string) {
 }
 function safeShopee(value: unknown) {
   const original = clean(value, 1200);
-  const tags = (original.match(/#[A-Za-z0-9_\\u00C0-\\u024F]+/g) || []).filter((tag: string) =>
+  const tags = (original.match(/#[A-Za-z0-9_\u00C0-\u024F]+/g) || []).filter((tag: string) =>
     !/shopee|tik[ -]?tok/i.test(tag) &&
     !requiredTags.some((required) => required.toLowerCase() === tag.toLowerCase())
   );
-  let body = original.replace(/#[A-Za-z0-9_\\u00C0-\\u024F]+/g, " ").replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\\s+/g, " ").trim();
+  let body = original.replace(/#[A-Za-z0-9_\u00C0-\u024F]+/g, " ").replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
   const extras = Array.from(new Set(tags)).slice(0, 2);
   const suffix = " " + requiredTags.concat(extras).join(" ");
   const maxBody = Math.max(0, 150 - suffix.length);
