@@ -1155,14 +1155,14 @@
         String(b.name||'Catatan tanpa nama').trim(),'id',{sensitivity:'base',numeric:true}
       ) || String(a.id).localeCompare(String(b.id)));
   }
-  function refreshAffiliateProductAssignmentOptions() {
-    const select=$('affiliate-product-assignment-select');
-    if(!select) return;
+  function refreshAffiliateProductAssignmentOptions(targetSelect) {
+    const select=targetSelect || $('affiliate-product-assignment-select');
+    if(!select || !select.isConnected) return;
     const selected=select.value;
     const notes=getSortedAffiliateProductNotes();
     select.replaceChildren();
     const placeholder=document.createElement('option');
-    placeholder.value=''; placeholder.textContent='Pilih dari daftar Catatan (A–Z)';
+    placeholder.value=''; placeholder.textContent='Pilih produk dari Catatan';
     select.appendChild(placeholder);
     notes.forEach(note=>{
       const opt=document.createElement('option');
@@ -1170,7 +1170,8 @@
       opt.textContent=String(note.name||'Catatan tanpa nama');
       select.appendChild(opt);
     });
-    select.value=selected;
+    if(notes.some(note=>String(note.id)===selected)) select.value=selected;
+    else select.value='';
   }
   function showAffiliateProductAssignment(dateKey, productCode) {
     const host=$('affiliate-product-detail-times');
@@ -1180,9 +1181,8 @@
     const label=document.createElement('label'); label.className='mb-1 block text-xs font-semibold text-emerald-200'; label.textContent='Produk '+productCode+' ini produk apa?';
     const select=document.createElement('select'); select.id='affiliate-product-assignment-select'; select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
     const status=document.createElement('p'); status.className='mt-1 text-[10px] text-slate-400';
-    refreshAffiliateProductAssignmentOptions();
-    select.value=current;
-    status.textContent=current?'Terhubung dengan produk di Catatan.':'Daftar Catatan ditampilkan lengkap dan diurutkan A–Z.';
+    status.textContent=current?'Terhubung dengan produk di Catatan.':'Pilih nama produk dari daftar Catatan.';
+
     select.addEventListener('change',async()=>{
       const previous=mapping[assignmentKey]; if(select.value) mapping[assignmentKey]=select.value; else delete mapping[assignmentKey];
       const saved=typeof saveData==='function'?await saveData():false;
@@ -1192,6 +1192,7 @@
       renderNotes();
     });
     wrap.append(label,select,status); host.prepend(wrap);
+    refreshAffiliateProductAssignmentOptions(select);
   }
 
   function showAffiliateProductTimes(dateKey, productCode) {
