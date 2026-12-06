@@ -1148,22 +1148,47 @@
     if(!progressData.__affiliateGridProductNoteMap||typeof progressData.__affiliateGridProductNoteMap!=='object') progressData.__affiliateGridProductNoteMap={};
     return progressData.__affiliateGridProductNoteMap;
   }
+  function getSortedAffiliateProductNotes() {
+    // Always read the live Catatan array; never use a cached list from when Jadwal was first opened.
+    return getNotes().filter(note=>note && note.id!==undefined && note.id!==null)
+      .slice().sort((a,b)=>String(a.name||'Catatan tanpa nama').trim().localeCompare(
+        String(b.name||'Catatan tanpa nama').trim(),'id',{sensitivity:'base',numeric:true}
+      ) || String(a.id).localeCompare(String(b.id)));
+  }
+  function refreshAffiliateProductAssignmentOptions() {
+    const select=$('affiliate-product-assignment-select');
+    if(!select) return;
+    const selected=select.value;
+    const notes=getSortedAffiliateProductNotes();
+    select.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value=''; placeholder.textContent='Pilih dari daftar Catatan (A–Z)';
+    select.appendChild(placeholder);
+    notes.forEach(note=>{
+      const opt=document.createElement('option');
+      opt.value=String(note.id);
+      opt.textContent=String(note.name||'Catatan tanpa nama');
+      select.appendChild(opt);
+    });
+    select.value=selected;
+  }
   function showAffiliateProductAssignment(dateKey, productCode) {
     const host=$('affiliate-product-detail-times');
     if(!host) return;
-    const notes=getNotes(), mapping=affiliateGridProductNoteMap(), assignmentKey=dateKey+'_'+productCode, current=mapping[assignmentKey]||'';
+    const mapping=affiliateGridProductNoteMap(), assignmentKey=dateKey+'_'+productCode, current=mapping[assignmentKey]||'';
     const wrap=document.createElement('div'); wrap.className='w-full rounded-lg border border-emerald-500/25 bg-slate-900/70 p-2';
     const label=document.createElement('label'); label.className='mb-1 block text-xs font-semibold text-emerald-200'; label.textContent='Produk '+productCode+' ini produk apa?';
-    const select=document.createElement('select'); select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
-    const placeholder=document.createElement('option'); placeholder.value=''; placeholder.textContent='Pilih dari daftar Catatan'; select.appendChild(placeholder);
-    notes.forEach(note=>{const opt=document.createElement('option');opt.value=String(note.id);opt.textContent=note.name||'Catatan tanpa nama';select.appendChild(opt);});
+    const select=document.createElement('select'); select.id='affiliate-product-assignment-select'; select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
+    const status=document.createElement('p'); status.className='mt-1 text-[10px] text-slate-400';
+    refreshAffiliateProductAssignmentOptions();
     select.value=current;
-    const status=document.createElement('p'); status.className='mt-1 text-[10px] text-slate-400'; status.textContent=current?'Terhubung dengan produk di Catatan.':'Daftar diambil langsung dari tab Catatan.';
+    status.textContent=current?'Terhubung dengan produk di Catatan.':'Daftar Catatan ditampilkan lengkap dan diurutkan A–Z.';
     select.addEventListener('change',async()=>{
       const previous=mapping[assignmentKey]; if(select.value) mapping[assignmentKey]=select.value; else delete mapping[assignmentKey];
       const saved=typeof saveData==='function'?await saveData():false;
       if(saved!==true){if(previous)mapping[assignmentKey]=previous;else delete mapping[assignmentKey];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
-      status.textContent=select.value?'Tersimpan: '+(notes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
+      const latestNotes=getSortedAffiliateProductNotes();
+      status.textContent=select.value?'Tersimpan: '+(latestNotes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
       renderNotes();
     });
     wrap.append(label,select,status); host.prepend(wrap);
@@ -1556,6 +1581,7 @@
       card.append(icon, main, actions);
       host.appendChild(card);
     });
+    refreshAffiliateProductAssignmentOptions();
     if(typeof renderAnalysisTab==='function') renderAnalysisTab();
   }
   let editingNoteId = null;
