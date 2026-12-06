@@ -1657,11 +1657,11 @@
   function renderNoteAiPreview(data) {
     const preview = $('note-ai-preview');
     if (!preview) return;
-    preview.innerHTML = '<div class="mb-2 text-xs font-bold text-white">Pratinjau hasil Gemini</div><div class="mb-2 text-[11px] font-semibold text-orange-200">Shopee · maksimal 150 karakter</div><div id="note-ai-shopee-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-2 text-[11px] font-semibold text-sky-200">TikTok</div><div id="note-ai-tiktok-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-1 text-[11px] font-semibold text-slate-200">Ringkasan riset</div><p id="note-ai-research-summary" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div class="mb-1 text-[11px] font-semibold text-slate-200">Kata kunci</div><p id="note-ai-keywords" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div id="note-ai-sources" class="mb-3 flex flex-col gap-1 text-[10px]"></div><button type="button" onclick="applyGeneratedNoteCaptions()" class="w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white">Gunakan hasil AI</button>';
+    preview.innerHTML = '<div class="mb-2 text-xs font-bold text-white">Pratinjau hasil Gemini</div><div class="mb-2 text-[11px] font-semibold text-orange-200">Shopee · maksimal 150 karakter</div><div id="note-ai-shopee-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-2 text-[11px] font-semibold text-sky-200">TikTok</div><div id="note-ai-tiktok-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-1 text-[11px] font-semibold text-slate-200">Analisis SEO kualitatif · tanpa pencarian web</div><p id="note-ai-research-summary" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div class="mb-1 text-[11px] font-semibold text-slate-200">Kata kunci</div><p id="note-ai-keywords" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div id="note-ai-sources" class="mb-3 flex flex-col gap-1 text-[10px]"></div><button type="button" onclick="applyGeneratedNoteCaptions()" class="w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white">Gunakan hasil AI</button>';
     appendNoteAiPreviewLines('note-ai-shopee-preview', data.shopee);
     appendNoteAiPreviewLines('note-ai-tiktok-preview', data.tiktok);
     const summary = $('note-ai-research-summary');
-    if (summary) summary.textContent = data.researchSummary || 'Ringkasan riset tidak tersedia.';
+    if (summary) summary.textContent = data.researchSummary || 'Ringkasan analisis SEO tidak tersedia.';
     const keywords = $('note-ai-keywords');
     if (keywords) {
       const shopee = data.keywords && Array.isArray(data.keywords.shopee) ? data.keywords.shopee.join(', ') : '';
@@ -1692,13 +1692,13 @@
     const productName = String(nameInput && nameInput.value || '').trim();
     const description = String(descriptionInput && descriptionInput.value || '').trim();
     if (!productName) { if (status) status.textContent = 'Isi nama catatan terlebih dahulu. Nama catatan digunakan sebagai judul produk Shopee.'; return; }
-    if (description.length < 12) { if (status) status.textContent = 'Isi deskripsi produk minimal 12 karakter agar Gemini bisa melakukan riset.'; return; }
+    if (description.length < 12) { if (status) status.textContent = 'Isi deskripsi produk minimal 12 karakter agar Gemini bisa menganalisis produk.'; return; }
     if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) {
       if (status) status.textContent = 'Koneksi Gemini belum tersedia. Periksa koneksi akun terlebih dahulu.';
       return;
     }
-    if (button) { button.disabled = true; button.textContent = 'Sedang riset dengan Gemini…'; }
-    if (status) status.textContent = 'Gemini sedang meriset kata kunci TikTok dan Shopee secara terpisah. Proses dapat memerlukan waktu.';
+    if (button) { button.disabled = true; button.textContent = 'Sedang membuat caption…'; }
+    if (status) status.textContent = 'Gemini sedang menganalisis deskripsi dan menyusun keyword Shopee serta TikTok secara terpisah.';
     if ($('note-ai-preview')) $('note-ai-preview').classList.add('hidden');
     generatedNoteAiResult = null;
     try {
@@ -1707,7 +1707,7 @@
       });
       const data = response && response.data;
       if ((response && response.error) || !data || !data.ok || !data.data) {
-        const detail = data && (data.error || data.detail) || (response && response.error && response.error.message) || 'Gemini tidak mengembalikan hasil.';
+        const detail = data ? [data.error, data.detail].filter(Boolean).join(' — ') : (response && response.error && response.error.message) || 'Gemini tidak mengembalikan hasil.';
         throw new Error(detail);
       }
       const result = data.data;
@@ -1716,12 +1716,12 @@
       }
       generatedNoteAiResult = { ...result, requestName: productName, requestDescription: description };
       renderNoteAiPreview(result);
-      if (status) status.textContent = 'Riset selesai. Periksa hasilnya, lalu pilih Gunakan hasil AI jika sudah sesuai.';
+      if (status) status.textContent = 'Analisis SEO selesai (tanpa pencarian web). Periksa hasilnya, lalu pilih Gunakan hasil AI jika sudah sesuai.';
     } catch (error) {
       console.error('Generator caption Gemini gagal:', error);
       if (status) status.textContent = 'Gagal membuat caption: ' + String(error && error.message || 'Kesalahan tidak diketahui');
     } finally {
-      if (button) { button.disabled = false; button.textContent = 'Riset & Buat Caption dengan Gemini'; }
+      if (button) { button.disabled = false; button.textContent = 'Analisis & Buat Caption dengan Gemini'; }
     }
   }
   function applyGeneratedNoteCaptions() {
