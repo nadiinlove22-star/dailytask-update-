@@ -47,16 +47,16 @@ Deno.serve(async (req: Request) => {
     if (description.length < 12) return json({ ok: false, errorCode: "DESCRIPTION_TOO_SHORT", error: "Deskripsi produk minimal 12 karakter." }, 200);
 
     const prompt = [
-      "Kamu spesialis riset keyword dan copywriter e-commerce Indonesia. Lakukan riset web aktual memakai Google Search sebelum menulis.",
+      "Kamu spesialis SEO e-commerce dan copywriter Indonesia. Buat rekomendasi berdasarkan nama produk, deskripsi pengguna, dan pengetahuan umum model. Kamu TIDAK memiliki akses pencarian web langsung pada permintaan ini.",
       "NAMA PRODUK (juga judul produk Shopee, jangan buat judul baru): " + productName,
       "DESKRIPSI PRODUK: " + description,
-      "Riset keyword TikTok dan Shopee secara TERPISAH: frasa pencarian, istilah produk, kebutuhan pembeli, dan pola konten yang relevan.",
-      "Jangan mengarang volume pencarian, ranking, tren, spesifikasi, klaim, harga, atau manfaat yang tidak didukung deskripsi atau sumber. Bila tidak ada data volume resmi, sebut keyword sebagai rekomendasi kualitatif.",
-      "Deskripsi pengguna adalah sumber fakta produk. Sumber web hanya untuk konteks kata kunci dan pola pencarian.",
+      "Analisis keyword TikTok dan Shopee secara TERPISAH berdasarkan relevansi produk dan maksud pencarian pembeli. Jangan menyatakan hasil ini sebagai tren terkini atau hasil riset web.",
+      "Jangan mengarang volume pencarian, ranking, tren terkini, spesifikasi, klaim, harga, atau manfaat yang tidak didukung deskripsi. Sebut keyword sebagai rekomendasi SEO kualitatif, bukan data volume atau riset tren real-time.",
+      "Deskripsi pengguna adalah sumber fakta produk. Jangan mengaku telah membuka situs, membaca ulasan, atau melakukan pencarian internet.",
       "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan hashtag. Wajib ada #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee pada setiap variasi. Maksimal 2 hashtag tambahan yang relevan, jadi maksimal 5 hashtag total. Dilarang ada kata TikTok atau unsur TikTok. Nama produk sudah menjadi judul produk Shopee, jangan buat judul baru. Caption natural dan berorientasi pencarian serta niat beli.",
       "TIKTOK: tepat 3 variasi caption + hashtag, bebas panjangnya, natural untuk video affiliate, keyword TikTok relevan. Dilarang ada kata Shopee atau unsur Shopee. Hindari klaim berlebihan dan testimoni rekaan.",
       "Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
-      '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan riset dan keterbatasan data","keywords":{"shopee":["keyword 1"],"tiktok":["keyword 1"]}}',
+      '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan analisis SEO kualitatif dan keterbatasan data","keywords":{"shopee":["keyword 1"],"tiktok":["keyword 1"]}}',
       "Bahasa Indonesia."
     ].join("\n");
 
@@ -67,7 +67,7 @@ Deno.serve(async (req: Request) => {
       response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt, tools: [{ type: "google_search" }] }),
+        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt }),
         signal: controller.signal
       });
     } finally {
@@ -76,18 +76,16 @@ Deno.serve(async (req: Request) => {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const detail = clean(payload.error && payload.error.message, 260);
-      const message = response.status === 429 ? "Kuota Gemini atau Google Search sedang tercapai. Coba lagi nanti."
-        : (response.status === 401 || response.status === 403) ? "Kunci Gemini tidak valid atau akses Google Search belum tersedia."
-        : "Gemini gagal melakukan riset (HTTP " + response.status + ").";
-      return json({ ok: false, errorCode: "GEMINI_RESEARCH_ERROR", error: message, detail, providerStatus: response.status }, 200);
+      const message = response.status === 429 ? "Permintaan Gemini ditolak karena batas penggunaan atau kapasitas sementara. Detail tersedia di bawah."
+        : (response.status === 401 || response.status === 403) ? "Kunci Gemini tidak valid atau tidak memiliki izin API."
+        : "Gemini gagal membuat caption (HTTP " + response.status + ").";
+      return json({ ok: false, errorCode: response.status === 429 ? "GEMINI_RATE_LIMIT" : "GEMINI_API_ERROR", error: message, detail, providerStatus: response.status }, 200);
     }
 
     const textParts: string[] = [];
     const citations: Array<{ title: string; url: string }> = [];
     const steps = Array.isArray(payload.steps) ? payload.steps : [];
-    let searchExecuted = false;
     for (const step of steps) {
-      if (step && step.type === "google_search_call") searchExecuted = true;
       if (step && step.type === "model_output") {
         const parts = Array.isArray(step.content) ? step.content : [];
         for (const part of parts) {
@@ -103,7 +101,6 @@ Deno.serve(async (req: Request) => {
         }
       }
     }
-    if (!searchExecuted) return json({ ok: false, errorCode: "GEMINI_SEARCH_NOT_USED", error: "Gemini belum menjalankan Google Search. Coba lagi agar hasil benar-benar berbasis riset." }, 200);
     const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
     const parsed = parseJson(raw);
@@ -124,7 +121,8 @@ Deno.serve(async (req: Request) => {
         },
         sources: uniqueSources
       },
-      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: true
+      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: false,
+      researchMode: "qualitative_seo_analysis", notice: "Saran SEO berdasarkan deskripsi dan pengetahuan model; bukan hasil pencarian web atau data tren real-time."
     });
   } catch (error) {
     const message = error && error.name === "AbortError" ? "Riset Gemini terlalu lama. Coba deskripsi lebih ringkas." : "Gagal memproses riset Gemini. Periksa koneksi lalu coba lagi.";
