@@ -1148,6 +1148,29 @@
     if(!progressData.__affiliateGridProductNoteMap||typeof progressData.__affiliateGridProductNoteMap!=='object') progressData.__affiliateGridProductNoteMap={};
     return progressData.__affiliateGridProductNoteMap;
   }
+  function affiliateGridNoteOrderSnapshots() {
+    if(!progressData.__affiliateGridNoteOriginalIndexes || typeof progressData.__affiliateGridNoteOriginalIndexes!=='object') progressData.__affiliateGridNoteOriginalIndexes={};
+    return progressData.__affiliateGridNoteOriginalIndexes;
+  }
+  function affiliateGridMoveAssignedNoteToTop(noteId) {
+    const notes=getNotes(), id=String(noteId), index=notes.findIndex(note=>String(note.id)===id);
+    if(index<0) return;
+    const snapshots=affiliateGridNoteOrderSnapshots();
+    if(!Object.prototype.hasOwnProperty.call(snapshots,id)) snapshots[id]=index;
+    if(index>0) notes.unshift(notes.splice(index,1)[0]);
+  }
+  function affiliateGridRestoreUnassignedNote(noteId) {
+    const id=String(noteId), mapping=affiliateGridProductNoteMap();
+    if(Object.values(mapping).some(value=>String(value)===id)) return;
+    const snapshots=affiliateGridNoteOrderSnapshots();
+    if(!Object.prototype.hasOwnProperty.call(snapshots,id)) return;
+    const notes=getNotes(), current=notes.findIndex(note=>String(note.id)===id);
+    if(current<0){delete snapshots[id];return;}
+    const originalIndex=Math.max(0,Math.min(Number(snapshots[id])||0,notes.length-1));
+    const note=notes.splice(current,1)[0];
+    notes.splice(Math.min(originalIndex,notes.length),0,note);
+    delete snapshots[id];
+  }
   function getSortedAffiliateProductNotes() {
     // Always read the live Catatan array; never use a cached list from when Jadwal was first opened.
     return getNotes().filter(note=>note && note.id!==undefined && note.id!==null)
@@ -1184,12 +1207,29 @@
     status.textContent=current?'Terhubung dengan produk di Catatan.':'Pilih nama produk dari daftar Catatan.';
 
     select.addEventListener('change',async()=>{
-      const previous=mapping[assignmentKey]; if(select.value) mapping[assignmentKey]=select.value; else delete mapping[assignmentKey];
+      const next=select.value||'', previous=mapping[assignmentKey]||'';
+      const previousOrder=getNotes().slice();
+      const previousSnapshots={...affiliateGridNoteOrderSnapshots()};
+      const previousMapping={...mapping};
+      if(next) mapping[assignmentKey]=next; else delete mapping[assignmentKey];
+      // A selected Jadwal product is promoted in Catatan immediately. If the assignment is
+      // replaced or cancelled, restore the former note to the position it had beforehand.
+      if(previous && previous!==next) affiliateGridRestoreUnassignedNote(previous);
+      if(next && previous!==next) affiliateGridMoveAssignedNoteToTop(next);
       const saved=typeof saveData==='function'?await saveData():false;
-      if(saved!==true){if(previous)mapping[assignmentKey]=previous;else delete mapping[assignmentKey];select.value=previous||'';status.textContent='Gagal menyimpan. Periksa koneksi lalu coba lagi.';return;}
+      if(saved!==true){
+        progressData.__affiliateGridProductNoteMap=previousMapping;
+        progressData.__notes=previousOrder;
+        progressData.__affiliateGridNoteOriginalIndexes=previousSnapshots;
+        select.value=previous;
+        status.textContent='Gagal menyimpan. Perubahan Catatan dikembalikan.';
+        renderNotes();
+        return;
+      }
       const latestNotes=getSortedAffiliateProductNotes();
-      status.textContent=select.value?'Tersimpan: '+(latestNotes.find(n=>String(n.id)===select.value)?.name||'Produk'):'Hubungan produk dihapus.';
+      status.textContent=next?'Tersimpan: '+(latestNotes.find(n=>String(n.id)===next)?.name||'Produk'):'Hubungan produk dihapus.';
       renderNotes();
+      if(typeof renderAnalysisTab==='function') renderAnalysisTab();
     });
     wrap.append(label,select,status); host.prepend(wrap);
     refreshAffiliateProductAssignmentOptions(select);
