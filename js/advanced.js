@@ -1572,6 +1572,13 @@
     editingNoteId = note ? note.id : null;
     if (title) title.textContent = note ? 'Edit Catatan' : 'Tambah Catatan';
     nameInput.value = note ? (note.name || '') : '';
+    const descriptionInput = $('note-editor-description');
+    if (descriptionInput) descriptionInput.value = note ? (note.description || '') : '';
+    generatedNoteAiResult = null;
+    const aiPreview = $('note-ai-preview');
+    if (aiPreview) aiPreview.classList.add('hidden');
+    const aiStatus = $('note-ai-status');
+    if (aiStatus) aiStatus.textContent = '';
     let savedCaption = note ? (note.caption !== undefined ? (note.caption || '') : (note.content || '')) : '';
     const savedVariations = note && Array.isArray(note.captionVariations) ? note.captionVariations : [];
     let savedLink = note ? (note.link || '') : '';
@@ -1634,6 +1641,113 @@
     }
     return issues;
   }
+
+  let generatedNoteAiResult = null;
+  function appendNoteAiPreviewLines(containerId, values) {
+    const host = $(containerId);
+    if (!host) return;
+    host.replaceChildren();
+    (Array.isArray(values) ? values : []).forEach((value, index) => {
+      const item = document.createElement('div');
+      item.className = 'rounded-lg border border-slate-700 bg-slate-900/80 p-2 text-xs leading-relaxed text-slate-200';
+      item.textContent = (index + 1) + '. ' + String(value || '');
+      host.appendChild(item);
+    });
+  }
+  function renderNoteAiPreview(data) {
+    const preview = $('note-ai-preview');
+    if (!preview) return;
+    preview.innerHTML = '<div class="mb-2 text-xs font-bold text-white">Pratinjau hasil Gemini</div><div class="mb-2 text-[11px] font-semibold text-orange-200">Shopee · maksimal 150 karakter</div><div id="note-ai-shopee-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-2 text-[11px] font-semibold text-sky-200">TikTok</div><div id="note-ai-tiktok-preview" class="mb-3 flex flex-col gap-1.5"></div><div class="mb-1 text-[11px] font-semibold text-slate-200">Ringkasan riset</div><p id="note-ai-research-summary" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div class="mb-1 text-[11px] font-semibold text-slate-200">Kata kunci</div><p id="note-ai-keywords" class="mb-2 text-[11px] leading-relaxed text-slate-400"></p><div id="note-ai-sources" class="mb-3 flex flex-col gap-1 text-[10px]"></div><button type="button" onclick="applyGeneratedNoteCaptions()" class="w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white">Gunakan hasil AI</button>';
+    appendNoteAiPreviewLines('note-ai-shopee-preview', data.shopee);
+    appendNoteAiPreviewLines('note-ai-tiktok-preview', data.tiktok);
+    const summary = $('note-ai-research-summary');
+    if (summary) summary.textContent = data.researchSummary || 'Ringkasan riset tidak tersedia.';
+    const keywords = $('note-ai-keywords');
+    if (keywords) {
+      const shopee = data.keywords && Array.isArray(data.keywords.shopee) ? data.keywords.shopee.join(', ') : '';
+      const tiktok = data.keywords && Array.isArray(data.keywords.tiktok) ? data.keywords.tiktok.join(', ') : '';
+      keywords.textContent = 'Shopee: ' + (shopee || '—') + ' | TikTok: ' + (tiktok || '—');
+    }
+    const sources = $('note-ai-sources');
+    if (sources) {
+      sources.replaceChildren();
+      (Array.isArray(data.sources) ? data.sources : []).forEach(source => {
+        if (!source || !/^https?:\/\//i.test(String(source.url || ''))) return;
+        const link = document.createElement('a');
+        link.href = source.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'text-sky-300 underline break-all';
+        link.textContent = source.title || source.url;
+        sources.appendChild(link);
+      });
+    }
+    preview.classList.remove('hidden');
+  }
+  async function generateNoteCaptions() {
+    const nameInput = $('note-editor-name');
+    const descriptionInput = $('note-editor-description');
+    const button = $('note-ai-generate');
+    const status = $('note-ai-status');
+    const productName = String(nameInput && nameInput.value || '').trim();
+    const description = String(descriptionInput && descriptionInput.value || '').trim();
+    if (!productName) { if (status) status.textContent = 'Isi nama catatan terlebih dahulu. Nama catatan digunakan sebagai judul produk Shopee.'; return; }
+    if (description.length < 12) { if (status) status.textContent = 'Isi deskripsi produk minimal 12 karakter agar Gemini bisa melakukan riset.'; return; }
+    if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) {
+      if (status) status.textContent = 'Koneksi Gemini belum tersedia. Periksa koneksi akun terlebih dahulu.';
+      return;
+    }
+    if (button) { button.disabled = true; button.textContent = 'Sedang riset dengan Gemini…'; }
+    if (status) status.textContent = 'Gemini sedang meriset kata kunci TikTok dan Shopee secara terpisah. Proses dapat memerlukan waktu.';
+    if ($('note-ai-preview')) $('note-ai-preview').classList.add('hidden');
+    generatedNoteAiResult = null;
+    try {
+      const response = await supabaseClient.functions.invoke('generate-product-captions', {
+        body: { productName, description }
+      });
+      const data = response && response.data;
+      if ((response && response.error) || !data || !data.ok || !data.data) {
+        const detail = data && (data.error || data.detail) || (response && response.error && response.error.message) || 'Gemini tidak mengembalikan hasil.';
+        throw new Error(detail);
+      }
+      const result = data.data;
+      if (!Array.isArray(result.shopee) || result.shopee.length !== 3 || !Array.isArray(result.tiktok) || result.tiktok.length !== 3) {
+        throw new Error('Hasil Gemini belum lengkap. Silakan coba lagi.');
+      }
+      generatedNoteAiResult = { ...result, requestName: productName, requestDescription: description };
+      renderNoteAiPreview(result);
+      if (status) status.textContent = 'Riset selesai. Periksa hasilnya, lalu pilih Gunakan hasil AI jika sudah sesuai.';
+    } catch (error) {
+      console.error('Generator caption Gemini gagal:', error);
+      if (status) status.textContent = 'Gagal membuat caption: ' + String(error && error.message || 'Kesalahan tidak diketahui');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'Riset & Buat Caption dengan Gemini'; }
+    }
+  }
+  function applyGeneratedNoteCaptions() {
+    if (!generatedNoteAiResult) return;
+    const currentName = String($('note-editor-name') && $('note-editor-name').value || '').trim();
+    const currentDescription = String($('note-editor-description') && $('note-editor-description').value || '').trim();
+    if (currentName !== generatedNoteAiResult.requestName || currentDescription !== generatedNoteAiResult.requestDescription) {
+      const status = $('note-ai-status');
+      if (status) status.textContent = 'Nama atau deskripsi produk sudah berubah. Buat ulang caption agar sesuai dengan produk.';
+      return;
+    }
+    [1, 2, 3].forEach((i) => {
+      const shopee = $('note-editor-content' + (i === 1 ? '' : '-' + i));
+      const tiktok = $('note-editor-tiktok-' + i);
+      if (shopee) shopee.value = String(generatedNoteAiResult.shopee[i - 1] || '').slice(0, 150);
+      if (tiktok) tiktok.value = String(generatedNoteAiResult.tiktok[i - 1] || '');
+    });
+    updateNotePlatformWarnings();
+    const status = $('note-ai-status');
+    if (status) status.textContent = 'Hasil AI sudah dimasukkan ke kolom Shopee dan TikTok. Periksa atau edit sebelum menekan Simpan.';
+    const preview = $('note-ai-preview');
+    if (preview) preview.classList.add('hidden');
+  }
+  window.generateNoteCaptions = generateNoteCaptions;
+  window.applyGeneratedNoteCaptions = applyGeneratedNoteCaptions;
+
   async function saveNoteEditor() {
     const nameInput = $('note-editor-name');
     const contentInput = $('note-editor-content');
@@ -1641,6 +1755,8 @@
     const error = $('note-editor-error');
     const name = nameInput ? nameInput.value.trim() : '';
     const content = contentInput ? contentInput.value : '';
+    const descriptionInput = $('note-editor-description');
+    const description = descriptionInput ? String(descriptionInput.value || '').trim().slice(0, 1800) : '';
     const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim().slice(0, 150));
     const tiktokCaptionVariations = [1, 2, 3].map(i => String($('note-editor-tiktok-' + i)?.value || '').trim());
     const link = linkInput ? linkInput.value.trim() : '';
@@ -1656,9 +1772,9 @@
     const notes = getNotes();
     if (editingNoteId !== null) {
       const note = notes.find(n => String(n.id) === String(editingNoteId));
-      if (note) { note.name = name; note.captionVariations = captionVariations; note.caption = captionVariations[0]; note.content = captionVariations[0]; note.tiktokCaptionVariations = tiktokCaptionVariations; note.link = link; delete note.hashtags; }
+      if (note) { note.name = name; note.description = description; note.captionVariations = captionVariations; note.caption = captionVariations[0]; note.content = captionVariations[0]; note.tiktokCaptionVariations = tiktokCaptionVariations; note.link = link; delete note.hashtags; }
     } else {
-      notes.push({ id: Date.now(), name, link, captionVariations, tiktokCaptionVariations, caption: captionVariations[0], content: captionVariations[0] });
+      notes.push({ id: Date.now(), name, description, link, captionVariations, tiktokCaptionVariations, caption: captionVariations[0], content: captionVariations[0] });
     }
     closeNoteEditor();
     await saveNotes();
