@@ -18,11 +18,12 @@ function parseJson(raw: string) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 function safeShopee(value: unknown) {
-  const source = clean(value, 1200).replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "");
-  const tags = (source.match(/#[A-Za-z0-9_\u00C0-\u024F]+/g) || []).filter((tag: string) =>
+  const original = clean(value, 1200);
+  const tags = (original.match(/#[A-Za-z0-9_\\u00C0-\\u024F]+/g) || []).filter((tag: string) =>
+    !/shopee|tik[ -]?tok/i.test(tag) &&
     !requiredTags.some((required) => required.toLowerCase() === tag.toLowerCase())
   );
-  let body = source.replace(/#[A-Za-z0-9_\u00C0-\u024F]+/g, " ").replace(/\s+/g, " ").trim();
+  let body = original.replace(/#[A-Za-z0-9_\\u00C0-\\u024F]+/g, " ").replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\\s+/g, " ").trim();
   const extras = Array.from(new Set(tags)).slice(0, 2);
   const suffix = " " + requiredTags.concat(extras).join(" ");
   const maxBody = Math.max(0, 150 - suffix.length);
@@ -84,7 +85,9 @@ Deno.serve(async (req: Request) => {
     const textParts: string[] = [];
     const citations: Array<{ title: string; url: string }> = [];
     const steps = Array.isArray(payload.steps) ? payload.steps : [];
+    let searchExecuted = false;
     for (const step of steps) {
+      if (step && step.type === "google_search_call") searchExecuted = true;
       if (step && step.type === "model_output") {
         const parts = Array.isArray(step.content) ? step.content : [];
         for (const part of parts) {
@@ -100,6 +103,7 @@ Deno.serve(async (req: Request) => {
         }
       }
     }
+    if (!searchExecuted) return json({ ok: false, errorCode: "GEMINI_SEARCH_NOT_USED", error: "Gemini belum menjalankan Google Search. Coba lagi agar hasil benar-benar berbasis riset." }, 200);
     const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
     const parsed = parseJson(raw);
