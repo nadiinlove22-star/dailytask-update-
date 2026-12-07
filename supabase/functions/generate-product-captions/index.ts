@@ -87,16 +87,16 @@ Deno.serve(async (req: Request) => {
     if (description.length < 12) return json({ ok: false, errorCode: "DESCRIPTION_TOO_SHORT", error: "Deskripsi produk minimal 12 karakter." }, 200);
 
     const prompt = [
-      "Kamu spesialis riset kata kunci dan SEO e-commerce Indonesia. Gunakan Google Search untuk riset web aktual sebelum menulis. Cari beberapa variasi kueri berdasarkan nama produk, kategori, fungsi, masalah pembeli, sinonim, dan frasa niat beli di Indonesia. Utamakan sumber relevan dan tepercaya. Google Search publik tidak memberi akses ke volume internal TikTok/Shopee atau Creator Search Insights; jangan mengarang angka volume, tren, popularitas, atau performa. Jelaskan keterbatasan ini dalam researchSummary. Pisahkan fakta yang didukung sumber web dari inferensi SEO. Jangan menyalin caption pesaing atau menambahkan spesifikasi yang tidak didukung deskripsi/sumber.",
+      "Kamu adalah analis senior SEO e-commerce Indonesia dan ahli strategi konten affiliate. Lakukan analisis mendalam menggunakan kemampuan penalaran dan pengetahuan model, tanpa mengaku melakukan pencarian web langsung. Bedah nama dan deskripsi produk: identifikasi kategori utama dan turunannya, fungsi, atribut yang benar-benar disebut, kebutuhan dan masalah calon pembeli, konteks pemakaian, sinonim, variasi istilah sehari-hari, long-tail keyword, serta frasa dengan niat beli. Petakan perjalanan pencarian dari masalah -> solusi -> jenis produk -> atribut produk -> keputusan membeli. Nilai setiap keyword secara kualitatif berdasarkan relevansi terhadap produk, kekhususan, kecocokan maksud pencarian, dan potensi niat beli; jangan mengarang angka volume, tren terkini, ranking, atau popularitas. Pilih keyword yang paling tepat, bukan sekadar yang paling umum. Pisahkan fakta dari deskripsi pengguna dan inferensi SEO model. Jangan menyalin caption pesaing atau menambahkan spesifikasi yang tidak didukung deskripsi.",
       "NAMA PRODUK (juga judul produk Shopee, jangan buat judul baru): " + productName,
       "DESKRIPSI PRODUK: " + description,
-      "Analisis keyword TikTok dan Shopee secara TERPISAH. Cocokkan hasil riset web dengan maksud pencarian pembeli, lalu pilih frasa yang spesifik dan natural. Jangan menyatakan ada volume atau tren platform yang tidak benar-benar tersedia.",
+      "Analisis keyword TikTok dan Shopee secara TERPISAH karena perilaku pencarian dan konteks kontennya berbeda. Untuk setiap platform, pilih keyword utama, keyword pendukung, long-tail keyword, sinonim, dan frasa niat beli yang paling relevan. Pertimbangkan bahasa yang benar-benar mungkin diketik atau diucapkan calon pembeli Indonesia. Hindari keyword terlalu luas, repetisi, keyword stuffing, serta keyword yang tidak cocok dengan produk. Urutkan keyword berdasarkan prioritas strategis dan jelaskan alasan pemilihannya secara ringkas. Ini adalah estimasi SEO kualitatif berbasis pengetahuan model, bukan data volume atau tren real-time."
       "JANGAN OVERCLAIM: dilarang memakai klaim absolut atau komparatif seperti terbaik, termurah, paling murah, nomor 1, paling laris, terlaris, best seller, paling ampuh, dijamin, pasti berhasil, 100%, hasil instan, atau permanen. Jangan mengklaim original/ori/resmi, aman, menyembuhkan, mengobati, bebas efek samping, stok terbatas, promo/diskon tertentu, rating, jumlah pembeli, atau garansi kecuali benar-benar tertulis dalam deskripsi yang diberikan. Jangan membuat testimoni, pengalaman pribadi, perbandingan kompetitor, sertifikasi, hasil pemakaian, atau spesifikasi yang tidak disediakan. Hindari janji hasil dan kelangkaan palsu. Jika fakta tidak tersedia, gunakan bahasa netral, jelaskan fitur yang disebutkan, dan ajak pembeli memeriksa detail produk. Jangan menyimpulkan produk paling murah/terbaik hanya dari harga atau nama.",
-      "Deskripsi pengguna adalah sumber utama fakta produk. Gunakan sumber web hanya untuk riset istilah pencarian dan konteks kategori. Jangan mengaku membaca ulasan atau memverifikasi spesifikasi produk kecuali sumber yang dikutip benar-benar mendukungnya.",
+      "Deskripsi pengguna adalah satu-satunya sumber fakta spesifik produk. Pengetahuan model boleh digunakan untuk memahami kategori, bahasa pembeli, konteks penggunaan, dan pola SEO umum, tetapi jangan menganggapnya sebagai verifikasi spesifikasi produk atau data tren terkini. Jangan mengaku membaca ulasan, melihat marketplace, melakukan pencarian web, atau mengakses data internal TikTok/Shopee. Jika suatu atribut tidak tersedia, jangan menambahkannya; gunakan keyword kategori/fungsi yang aman dan tandai keterbatasan analisis."
       "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan hashtag. Wajib ada #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee pada setiap variasi. Maksimal 2 hashtag tambahan yang relevan, jadi maksimal 5 hashtag total. Dilarang ada kata TikTok atau unsur TikTok. Nama produk sudah menjadi judul produk Shopee, jangan buat judul baru. Caption natural dan berorientasi pencarian serta niat beli.",
       "TIKTOK: tepat 3 variasi caption, masing-masing WAJIB diakhiri 3 sampai 5 hashtag yang relevan dengan produk dan isi caption. Hashtag harus berupa kata kunci pencarian yang spesifik, bukan hashtag kosong atau sekadar hiasan. Gunakan nama produk dan keyword TikTok sebagai dasar jika perlu. Dilarang ada kata Shopee atau unsur Shopee, termasuk hashtag yang mengandung Shopee. Natural untuk video affiliate. Hindari klaim berlebihan dan testimoni rekaan.",
-      "Untuk TIKTOK, utamakan frasa kata kunci utama di awal caption secara natural. Buat 3 pendekatan berbeda: pencarian produk/fungsi, masalah-solusi, dan fitur/penggunaan. Untuk SHOPEE, utamakan nama kategori, fungsi/manfaat, dan atribut yang benar-benar ada pada deskripsi.\n      Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
-      '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan temuan web, alasan pemilihan keyword, dan keterbatasan data","keywords":{"shopee":["keyword 1"],"tiktok":["keyword 1"]}}',
+      "Untuk TIKTOK, utamakan frasa kata kunci utama di awal caption secara natural. Buat 3 pendekatan berbeda: pencarian produk/fungsi, masalah-solusi, dan fitur/penggunaan. Untuk SHOPEE, utamakan nama kategori, fungsi/manfaat, atribut yang benar-benar ada pada deskripsi, serta frasa niat beli. Variasikan struktur kalimat dan sudut komunikasi; jangan hanya mengganti satu-dua kata. Pastikan caption tetap enak dibaca manusia, bukan daftar keyword.\n      Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
+      '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan analisis produk, maksud pencarian, alasan pemilihan keyword, dan batasan data real-time","keywords":{"shopee":["keyword prioritas 1"],"tiktok":["keyword prioritas 1"]}}',
       "Pastikan tiap variasi berbeda secara nyata, natural, tidak clickbait menyesatkan, tidak memaksa, tidak mengandung klaim absolut, dan hanya menyebut fakta yang benar-benar ada dalam deskripsi.",
       "Bahasa Indonesia."
     ].join("\n");
@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
       response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json", "Api-Revision": "2026-05-20" },
-        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt, tools: [{ type: "google_search" }] }),
+        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt }),
         signal: controller.signal
       });
     } finally {
@@ -124,46 +124,23 @@ Deno.serve(async (req: Request) => {
     }
 
     const textParts: string[] = [];
-    const citations: Array<{ title: string; url: string }> = [];
-    const searchQueries: string[] = [];
-    let searchCallCount = 0;
     const steps = Array.isArray(payload.steps) ? payload.steps : [];
     for (const step of steps) {
-      if (step && step.type === "google_search_call") {
-        searchCallCount++;
-        const queries = step.arguments && Array.isArray(step.arguments.queries) ? step.arguments.queries : [];
-        for (const query of queries) {
-          const q = clean(query, 180);
-          if (q && !searchQueries.includes(q)) searchQueries.push(q);
-        }
-      }
       if (step && step.type === "model_output") {
         const parts = Array.isArray(step.content) ? step.content : [];
         for (const part of parts) {
-          if (part && part.type === "text" && typeof part.text === "string") {
-            textParts.push(part.text);
-            const annotations = Array.isArray(part.annotations) ? part.annotations : [];
-            for (const annotation of annotations) {
-              if (annotation && annotation.type === "url_citation" && /^https?:\/\//i.test(String(annotation.url || ""))) {
-                citations.push({ title: clean(annotation.title || annotation.url, 100), url: String(annotation.url) });
-              }
-            }
-          }
+          if (part && part.type === "text" && typeof part.text === "string") textParts.push(part.text);
         }
       }
     }
     const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
-    if (searchCallCount === 0 || citations.length === 0) {
-      return json({ ok: false, errorCode: "GEMINI_SEARCH_NOT_GROUNDED", error: "Riset web belum berhasil dijalankan atau sumber belum dapat diverifikasi. Coba lagi beberapa saat." }, 200);
-    }
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map(safeShopee) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v)) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
     }
-    const uniqueSources = Array.from(new Map(citations.map((c) => [c.url, c])).values()).slice(0, 8);
     return json({
       ok: true,
       data: {
@@ -173,12 +150,12 @@ Deno.serve(async (req: Request) => {
           shopee: Array.isArray(parsed.keywords && parsed.keywords.shopee) ? parsed.keywords.shopee.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : [],
           tiktok: Array.isArray(parsed.keywords && parsed.keywords.tiktok) ? parsed.keywords.tiktok.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : []
         },
-        sources: uniqueSources,
-        researchQueries: searchQueries.slice(0, 8)
+        sources: [],
+        researchQueries: []
       },
-      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: true,
-      researchMode: "google_search_grounded",
-      notice: "Riset menggunakan sumber web publik. Ini bukan data volume pencarian internal TikTok/Shopee atau Creator Search Insights."
+      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: false,
+      researchMode: "model_knowledge_and_product_analysis",
+      notice: "Analisis menggunakan deskripsi produk dan pengetahuan model. Tidak melakukan pencarian web langsung dan tidak memiliki data volume atau tren real-time TikTok/Shopee."
     });
   } catch (error) {
     const message = error && error.name === "AbortError" ? "Riset Gemini terlalu lama. Coba deskripsi lebih ringkas." : "Gagal memproses riset Gemini. Periksa koneksi lalu coba lagi.";
