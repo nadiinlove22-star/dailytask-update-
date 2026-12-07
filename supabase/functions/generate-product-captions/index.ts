@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
       response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
         method: "POST",
         headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json", "Api-Revision": "2026-05-20" },
-        body: JSON.stringify({ model: "gemini-2.5-flash", input: prompt, tools: [{ type: "google_search" }] }),
+        body: JSON.stringify({ model: "gemini-3.5-flash-lite", input: prompt, tools: [{ type: "google_search" }] }),
         signal: controller.signal
       });
     } finally {
@@ -176,7 +176,7 @@ Deno.serve(async (req: Request) => {
         sources: uniqueSources,
         researchQueries: searchQueries.slice(0, 8)
       },
-      provider: "google-gemini", model: "gemini-2.5-flash", grounded: true,
+      provider: "google-gemini", model: "gemini-3.5-flash-lite", grounded: true,
       researchMode: "google_search_grounded",
       notice: "Riset menggunakan sumber web publik. Ini bukan data volume pencarian internal TikTok/Shopee atau Creator Search Insights."
     });
