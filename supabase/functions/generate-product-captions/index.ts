@@ -37,9 +37,41 @@ function safeShopee(value: unknown) {
   if (body.length > maxBody) body = body.slice(0, maxBody).replace(/\s+\S*$/, "").trim();
   return (body + suffix).trim().slice(0, 150);
 }
-function safeTikTok(value: unknown) {
-  const text = clean(value, 700).replace(/shopee/gi, "").replace(/\s+/g, " ").trim();
-  return removeUnsupportedClaims(text) || "Cek detail produk dan pilih sesuai kebutuhanmu.";
+function makeTikTokHashtag(value: unknown) {
+  const words = clean(value, 100)
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .trim().split(/\s+/)
+    .filter((word) => word && !/^(dan|atau|untuk|dengan|yang|dari|di|ke|the|and|for)$/i.test(word));
+  if (!words.length) return "";
+  const tag = words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join("");
+  return tag.length >= 3 ? "#" + tag : "";
+}
+function safeTikTok(value: unknown, productName: string, keywords: unknown) {
+  const original = clean(value, 1200);
+  const generatedTags = (original.match(/#[\p{L}\p{N}_]+/gu) || [])
+    .filter((tag) => !/shopee/i.test(tag) && !riskyClaims.test(tag));
+  let body = original
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
+    .replace(/shopee/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  body = removeUnsupportedClaims(body) || "Cek detail produk dan pilih sesuai kebutuhanmu.";
+  const candidates = [
+    ...generatedTags,
+    makeTikTokHashtag(productName),
+    ...(Array.isArray(keywords) ? keywords.map(makeTikTokHashtag) : []),
+    "#TipsProduk",
+    "#RekomendasiProduk"
+  ];
+  const tags: string[] = [];
+  for (const candidate of candidates) {
+    const tag = String(candidate || "").trim();
+    if (!tag || !/^#[\p{L}\p{N}_]+$/u.test(tag) || /shopee/i.test(tag) || riskyClaims.test(tag)) continue;
+    if (!tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
+    if (tags.length === 5) break;
+  }
+  return (body + " " + tags.slice(0, 5).join(" ")).trim();
 }
 
 Deno.serve(async (req: Request) => {
@@ -62,7 +94,7 @@ Deno.serve(async (req: Request) => {
       "JANGAN OVERCLAIM: dilarang memakai klaim absolut atau komparatif seperti terbaik, termurah, paling murah, nomor 1, paling laris, terlaris, best seller, paling ampuh, dijamin, pasti berhasil, 100%, hasil instan, atau permanen. Jangan mengklaim original/ori/resmi, aman, menyembuhkan, mengobati, bebas efek samping, stok terbatas, promo/diskon tertentu, rating, jumlah pembeli, atau garansi kecuali benar-benar tertulis dalam deskripsi yang diberikan. Jangan membuat testimoni, pengalaman pribadi, perbandingan kompetitor, sertifikasi, hasil pemakaian, atau spesifikasi yang tidak disediakan. Hindari janji hasil dan kelangkaan palsu. Jika fakta tidak tersedia, gunakan bahasa netral, jelaskan fitur yang disebutkan, dan ajak pembeli memeriksa detail produk. Jangan menyimpulkan produk paling murah/terbaik hanya dari harga atau nama.",
       "Deskripsi pengguna adalah sumber fakta produk. Jangan mengaku telah membuka situs, membaca ulasan, atau melakukan pencarian internet.",
       "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan hashtag. Wajib ada #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee pada setiap variasi. Maksimal 2 hashtag tambahan yang relevan, jadi maksimal 5 hashtag total. Dilarang ada kata TikTok atau unsur TikTok. Nama produk sudah menjadi judul produk Shopee, jangan buat judul baru. Caption natural dan berorientasi pencarian serta niat beli.",
-      "TIKTOK: tepat 3 variasi caption + hashtag, bebas panjangnya, natural untuk video affiliate, keyword TikTok relevan. Dilarang ada kata Shopee atau unsur Shopee. Hindari klaim berlebihan dan testimoni rekaan.",
+      "TIKTOK: tepat 3 variasi caption, masing-masing WAJIB diakhiri 3 sampai 5 hashtag yang relevan dengan produk dan isi caption. Hashtag harus berupa kata kunci pencarian yang spesifik, bukan hashtag kosong atau sekadar hiasan. Gunakan nama produk dan keyword TikTok sebagai dasar jika perlu. Dilarang ada kata Shopee atau unsur Shopee, termasuk hashtag yang mengandung Shopee. Natural untuk video affiliate. Hindari klaim berlebihan dan testimoni rekaan.",
       "Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
       '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan analisis SEO kualitatif dan keterbatasan data","keywords":{"shopee":["keyword 1"],"tiktok":["keyword 1"]}}',
       "Pastikan tiap variasi berbeda secara nyata, natural, tidak clickbait menyesatkan, tidak memaksa, tidak mengandung klaim absolut, dan hanya menyebut fakta yang benar-benar ada dalam deskripsi.",
@@ -114,7 +146,7 @@ Deno.serve(async (req: Request) => {
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map(safeShopee) : [];
-    const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map(safeTikTok) : [];
+    const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v)) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
     }
