@@ -169,8 +169,8 @@ Deno.serve(async (req: Request) => {
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown) => safeShopee(value, productName)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
-    const shopeeValid = shopee.every((v: string) => v.length <= 150 && containsProductName(v.split(/\\s+#/)[0], productName) && requiredTags.every((tag) => v.includes(tag)));
-    const tiktokValid = tiktok.every((v: string) => containsProductName(v.split(/\\s+#/)[0], productName) && ((v.match(/#[\\p{L}\\p{N}_]+/gu) || []).length >= 3) && ((v.match(/#[\\p{L}\\p{N}_]+/gu) || []).length <= 5));
+    const shopeeValid = shopee.every((v: string) => v.length <= 150 && containsProductName(v.split(/\s+#/)[0], productName) && requiredTags.every((tag) => v.includes(tag)));
+    const tiktokValid = tiktok.every((v: string) => containsProductName(v.split(/\s+#/)[0], productName) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length >= 3) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length <= 5));
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
     }
