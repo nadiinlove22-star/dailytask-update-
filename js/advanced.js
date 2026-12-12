@@ -572,7 +572,17 @@
       return {note,uploads,batch,used,remaining};
     });
     const summary=$('analysis-summary');
-    if(summary)summary.textContent=total+' produk · '+ready+' stok cukup · '+low+' menipis · '+empty+' perlu stok';
+    if(summary)summary.innerHTML=
+      '<div class="flex items-center justify-between gap-2">'+
+        '<div><div class="text-[10px] font-semibold uppercase tracking-[.16em] text-emerald-300/80">Ringkasan stok</div>'+
+        '<div class="mt-1 flex items-baseline gap-1.5"><strong class="text-3xl font-extrabold tracking-tight text-white tabular-nums">'+total+'</strong><span class="text-xs font-medium text-slate-300">produk terdaftar</span></div></div>'+
+        '<div class="rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-right"><div class="text-[9px] uppercase tracking-wider text-slate-400">Total</div><div class="text-sm font-bold text-white tabular-nums">'+total+'</div></div>'+
+      '</div>'+
+      '<div class="mt-3 grid grid-cols-3 gap-2">'+
+        '<div class="min-w-0 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-2 py-2"><div class="text-lg font-bold leading-none text-emerald-300 tabular-nums">'+ready+'</div><div class="mt-1 text-[10px] font-medium text-emerald-100/80">Stok cukup</div></div>'+
+        '<div class="min-w-0 rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-2"><div class="text-lg font-bold leading-none text-amber-300 tabular-nums">'+low+'</div><div class="mt-1 text-[10px] font-medium text-amber-100/80">Menipis</div></div>'+
+        '<div class="min-w-0 rounded-xl border border-rose-400/20 bg-rose-400/10 px-2 py-2"><div class="text-lg font-bold leading-none text-rose-300 tabular-nums">'+empty+'</div><div class="mt-1 text-[10px] font-medium text-rose-100/80">Perlu stok</div></div>'+
+      '</div>';
     if(!rows.length){host.innerHTML='<div class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">Belum ada produk di Catatan. Tambahkan produk melalui tab Catatan.</div>';return;}
     rows.sort((a,b)=>a.remaining-b.remaining||a.note.name.localeCompare(b.note.name));
     rows.forEach(({note,uploads,batch,used,remaining})=>{
