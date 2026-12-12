@@ -212,11 +212,7 @@
 
         <!-- TAB 3: ANALISA PRODUK -->
         <div id="tab-analysis" class="tab-page hidden flex flex-col gap-3">
-            <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
-                <h2 class="text-sm font-bold text-white">Produk & Stok Konten</h2>
-                <p class="mt-1 text-[11px] text-slate-400">Daftar otomatis diambil dari Catatan. Counter upload mengikuti video yang ditandai selesai di Jadwal.</p>
-                <p class="mt-2 text-[10px] text-slate-500">Estimasi memakai 30 detik tidak terpakai tiap 6 menit rekaman dan hasil potongan 13–20 detik. Angka adalah perkiraan, bukan stok pasti.</p>
-            </section>
+            <div id="analysis-summary" class="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 p-3 shadow-lg shadow-black/10"></div>
             <div id="add-product-modal" class="hidden fixed inset-0 z-40 bg-black/75 p-3 items-center justify-center overflow-y-auto">
               <div class="my-auto w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-4">
                 <div class="mb-3 flex items-center justify-between gap-3"><h3 class="text-sm font-bold text-white">Tambah produk</h3><button type="button" onclick="closeAddProductModal()" aria-label="Tutup" class="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-slate-300">✕</button></div>
@@ -238,7 +234,6 @@
               </div>
             </div>
             <button type="button" onclick="openStockModal()" aria-label="Tambah stok rekaman" title="Tambah stok rekaman" class="fixed z-50 bottom-24 right-4 pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-3xl font-light text-white shadow-xl shadow-black/30 ring-1 ring-emerald-300/40 active:scale-95" style="right:max(1rem, calc((100vw - 28rem)/2 + 1rem))">+</button>
-            <div id="analysis-summary" class="text-[11px] text-slate-400"></div>
             <div id="analysis-products-list" class="flex flex-col gap-2"></div>
             <div id="content-stock-modal" class="hidden fixed inset-0 z-[60] bg-black/75 p-3 items-center justify-center overflow-y-auto">
               <form onsubmit="event.preventDefault();saveContentStock()" class="my-auto w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-4 flex flex-col gap-3">
