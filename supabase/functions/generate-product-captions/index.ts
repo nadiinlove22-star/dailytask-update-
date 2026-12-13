@@ -48,26 +48,39 @@ function makeShopeeProductHashtag(productName: string) {
   if (!selected && words.length) selected = words[0].slice(0, 22);
   return selected ? "#" + selected : "";
 }
-function safeShopee(value: unknown, productName: string) {
+function safeShopee(value: unknown, productName: string, variationIndex: number, usedReferenceTags: Set<string>) {
   const original = clean(value, 1200);
   let body = removeUnsupportedClaims(original.replace(/#[\p{L}\p{N}_]+/gu, " "))
     .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
   if (!containsProductName(body, productName)) body = productNamePhrase(productName) + " " + body;
   if (!/[.!?]$/.test(body)) body += ".";
   const productTag = makeShopeeProductHashtag(productName);
-  const availableTags = [...shopeeReferenceTags]
-    .sort(() => Math.random() - 0.5)
-    .sort((x, y) => x.length - y.length);
+  // Put each variation on a different starting point in the reference list.
+  const offset = (variationIndex * 3) % shopeeReferenceTags.length;
+  const rotatedTags = [...shopeeReferenceTags.slice(offset), ...shopeeReferenceTags.slice(0, offset)];
   const selectedTags: string[] = productTag ? [productTag] : [];
   let result = body + (selectedTags.length ? " " + selectedTags.join(" ") : "");
-  for (const tag of availableTags) {
+  // Prefer reference hashtags not used by the other variations.
+  for (const tag of rotatedTags) {
     if (selectedTags.length >= 5) break;
-    if (selectedTags.includes(tag)) continue;
-    const candidate = [...selectedTags, tag];
-    const candidateText = body + " " + candidate.join(" ");
+    if (selectedTags.includes(tag) || usedReferenceTags.has(tag)) continue;
+    const candidateText = body + " " + [...selectedTags, tag].join(" ");
     if (candidateText.length <= 150) {
       selectedTags.push(tag);
+      usedReferenceTags.add(tag);
       result = candidateText;
+    }
+  }
+  // Reuse a reference tag only if unused tags could not fit and there is room.
+  if (selectedTags.length < 2) {
+    for (const tag of rotatedTags) {
+      if (selectedTags.length >= 5) break;
+      if (selectedTags.includes(tag)) continue;
+      const candidateText = body + " " + [...selectedTags, tag].join(" ");
+      if (candidateText.length <= 150) {
+        selectedTags.push(tag);
+        result = candidateText;
+      }
     }
   }
   if (result.length > 150) {
@@ -80,6 +93,7 @@ function safeShopee(value: unknown, productName: string) {
   }
   return result;
 }
+
 function makeTikTokHashtag(value: unknown) {
   const words = clean(value, 100)
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -188,7 +202,8 @@ Deno.serve(async (req: Request) => {
     const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
     const parsed = parseJson(raw);
-    const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown) => safeShopee(value, productName)) : [];
+    const usedShopeeReferenceTags = new Set<string>();
+    const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown, index: number) => safeShopee(value, productName, index, usedShopeeReferenceTags)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
     const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.length <= 5 && tags.includes(makeShopeeProductHashtag(productName)) && tags.every((tag) => tag === makeShopeeProductHashtag(productName) || shopeeReferenceTags.includes(tag)); });
     const tiktokValid = tiktok.every((v: string) => { const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; const captionBody = v.split(/\s+#/)[0].trim(); return containsProductName(captionBody, productName) && tags.length >= 3 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)) && !/shopee/i.test(v); });
