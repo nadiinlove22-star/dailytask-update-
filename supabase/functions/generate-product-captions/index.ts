@@ -7,8 +7,7 @@ const cors = {
   "Content-Type": "application/json; charset=utf-8"
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
-const requiredTags = ["#ViralDiShopeeVideo", "#RacunShopee", "#DiskonRacunShopee"];
-const optionalShopeePromoTags = ["#GakNyeselBelini", "#SpillBawaBerkah", "#Diskon50Persen", "#PromoNonStop", "#ShopeeCOD", "#GratisOngkirRPO", "#SpillRacunShopee"];
+const shopeeReferenceTags = ["#ViralDiShopeeVideo", "#RacunShopee", "#DiskonRacunShopee", "#GakNyeselBelini", "#SpillBawaBerkah", "#Diskon50Persen", "#PromoNonStop", "#ShopeeCOD", "#GratisOngkirRPO", "#SpillRacunShopee"];
 const clean = (v: unknown, max: number) => String(v === null || v === undefined ? "" : v).replace(/\u0000/g, "").trim().slice(0, max);
 function productNamePhrase(value: string) {
   const name = clean(value, 120).replace(/\s+/g, " ").trim();
@@ -38,7 +37,7 @@ function removeUnsupportedClaims(value: string) {
 function makeShopeeProductHashtag(productName: string) {
   const words = clean(productName, 120)
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim().split(/\s+/)
     .filter(Boolean);
   let selected = "";
@@ -47,27 +46,38 @@ function makeShopeeProductHashtag(productName: string) {
     selected += word;
   }
   if (!selected && words.length) selected = words[0].slice(0, 22);
-  return selected ? "#" + selected : "#RekomendasiProduk";
+  return selected ? "#" + selected : "";
 }
 function safeShopee(value: unknown, productName: string) {
   const original = clean(value, 1200);
   let body = removeUnsupportedClaims(original.replace(/#[\p{L}\p{N}_]+/gu, " "))
     .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
-  const productTag = makeShopeeProductHashtag(productName);
-  const promoTag = optionalShopeePromoTags[Math.floor(Math.random() * optionalShopeePromoTags.length)];
-  const suffix = " " + [...requiredTags, productTag, promoTag].join(" ");
-  const maxBody = 150 - suffix.length;
   if (!containsProductName(body, productName)) body = productNamePhrase(productName) + " " + body;
-  if (body.length > maxBody) {
-    const complete = body.split(/(?<=[.!?])\s+/)
-      .map((sentence) => sentence.trim())
-      .filter((sentence) => sentence.length >= 50 && sentence.length <= maxBody);
-    body = complete.sort((x, y) => y.length - x.length)[0] || "";
-  }
-  if (!body) body = productNamePhrase(productName) + " untuk kebutuhan sehari-hari.";
   if (!/[.!?]$/.test(body)) body += ".";
-  if (body.length > maxBody) body = "";
-  return body + suffix;
+  const productTag = makeShopeeProductHashtag(productName);
+  const availableTags = [...shopeeReferenceTags]
+    .sort(() => Math.random() - 0.5)
+    .sort((x, y) => x.length - y.length);
+  const selectedTags: string[] = productTag ? [productTag] : [];
+  let result = body + (selectedTags.length ? " " + selectedTags.join(" ") : "");
+  for (const tag of availableTags) {
+    if (selectedTags.includes(tag)) continue;
+    const candidate = [...selectedTags, tag];
+    const candidateText = body + " " + candidate.join(" ");
+    if (candidateText.length <= 150) {
+      selectedTags.push(tag);
+      result = candidateText;
+    }
+  }
+  if (result.length > 150) {
+    const bodyLimit = 150 - (selectedTags.length ? 1 + selectedTags.join(" ").length : 0);
+    const sentences = body.split(/(?<=[.!?])\s+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length >= 50 && sentence.length <= bodyLimit);
+    body = sentences.sort((x, y) => y.length - x.length)[0] || "";
+    result = body + (selectedTags.length ? " " + selectedTags.join(" ") : "");
+  }
+  return result;
 }
 function makeTikTokHashtag(value: unknown) {
   const words = clean(value, 100)
@@ -127,7 +137,7 @@ Deno.serve(async (req: Request) => {
       "Analisis keyword TikTok dan Shopee secara TERPISAH karena perilaku pencarian dan konteks kontennya berbeda. Untuk setiap platform, pilih keyword utama, keyword pendukung, long-tail keyword, sinonim, dan frasa niat beli yang paling relevan. Pertimbangkan bahasa yang benar-benar mungkin diketik atau diucapkan calon pembeli Indonesia. Hindari keyword terlalu luas, repetisi, keyword stuffing, serta keyword yang tidak cocok dengan produk. Urutkan keyword berdasarkan prioritas strategis dan jelaskan alasan pemilihannya secara ringkas. Ini adalah estimasi SEO kualitatif berbasis pengetahuan model, bukan data volume atau tren real-time.",
       "JANGAN OVERCLAIM: dilarang memakai klaim absolut atau komparatif seperti terbaik, termurah, paling murah, nomor 1, paling laris, terlaris, best seller, paling ampuh, dijamin, pasti berhasil, 100%, hasil instan, atau permanen. Jangan mengklaim original/ori/resmi, aman, menyembuhkan, mengobati, bebas efek samping, stok terbatas, promo/diskon tertentu, rating, jumlah pembeli, atau garansi kecuali benar-benar tertulis dalam deskripsi yang diberikan. Jangan membuat testimoni, pengalaman pribadi, perbandingan kompetitor, sertifikasi, hasil pemakaian, atau spesifikasi yang tidak disediakan. Hindari janji hasil dan kelangkaan palsu. Jika fakta tidak tersedia, gunakan bahasa netral, jelaskan fitur yang disebutkan, dan ajak pembeli memeriksa detail produk. Jangan menyimpulkan produk paling murah/terbaik hanya dari harga atau nama.",
       "Deskripsi pengguna adalah satu-satunya sumber fakta spesifik produk. Pengetahuan model boleh digunakan untuk memahami kategori, bahasa pembeli, konteks penggunaan, dan pola SEO umum, tetapi jangan menganggapnya sebagai verifikasi spesifikasi produk atau data tren terkini. Jangan mengaku membaca ulasan, melihat marketplace, melakukan pencarian web, atau mengakses data internal TikTok/Shopee. Jika suatu atribut tidak tersedia, jangan menambahkannya; gunakan keyword kategori/fungsi yang aman dan tandai keterbatasan analisis.",
-      "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan semua hashtag. Jangan sengaja membuat caption pendek. Gunakan ruang karakter secara optimal: targetkan kalimat isi sekitar 55-62 karakter sebelum hashtag (sesuaikan agar seluruh caption sedekat mungkin ke 150 karakter tanpa melewati batas). Isi caption minimal 50 karakter, informatif, utuh, punya subjek dan predikat jelas, serta menjelaskan kategori/fungsi/kebutuhan atau fitur yang benar-benar didukung deskripsi. Setiap variasi WAJIB menyebut nama produk atau frasa nama produk yang tetap spesifik dan mudah dikenali, minimal sekali di kalimat caption (bukan hanya di hashtag). Jangan menganggap judul produk menggantikan keyword di caption. Jangan gunakan kalimat kosong seperti 'pilih sesuai kebutuhan', 'cek detail produk', atau hanya menyebut nama produk. Tambahkan konteks manfaat atau kegunaan yang relevan berdasarkan deskripsi, bukan filler untuk mengejar karakter. Jangan kirim frasa, daftar komponen, atau kalimat menggantung. Wajib ada #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee pada setiap variasi. Maksimal 2 hashtag tambahan sehingga maksimal 5 hashtag total: wajib sertakan satu hashtag nama produk yang spesifik (contoh #Etawalin atau #TripodFrameFoto), lalu pilih acak satu hashtag promosi dari daftar ini: #GakNyeselBelini #SpillBawaBerkah #Diskon50Persen #PromoNonStop #ShopeeCOD #GratisOngkirRPO #SpillRacunShopee. Jangan gunakan hashtag promosi di luar daftar tersebut. Hashtag #DiskonRacunShopee dan #ViralDiShopeeVideo sudah termasuk hashtag wajib, jangan dihitung sebagai pilihan acak. Dilarang ada kata TikTok atau unsur TikTok. Jangan membuat judul baru. PENTING: kalimat di luar hashtag harus menjelaskan produk dan memberi konteks pencarian; bukan deretan keyword, pertanyaan kosong, atau CTA generik. Tiga variasi WAJIB punya fokus yang berbeda dan jangan mengulang satu keunggulan/ide dengan sinonim: VARIASI 1 fokus pada kategori produk dan kegunaan utamanya; VARIASI 2 fokus pada kebutuhan atau situasi calon pembeli yang berbeda, lalu jelaskan relevansi produk tanpa menjanjikan hasil; VARIASI 3 fokus pada satu fitur/komponen spesifik dari deskripsi dan apa perannya. Jangan mengulang pesan 'paket lengkap/tidak perlu beli satuan' di lebih dari satu variasi. Jangan mengulang daftar komponen yang sama di variasi 2 dan 3. Gunakan pembuka dan struktur kalimat berbeda. Setiap variasi harus memberi alasan berbeda untuk tertarik. Manfaat hanya boleh disimpulkan langsung dari fakta/fungsi yang disebut. Batas 150 karakter termasuk hashtag wajib: utamakan satu pesan yang jelas, bukan menjejalkan keyword. Jangan mengulang nama produk panjang-panjang karena judul sudah tampil terpisah.",
+      "SHOPEE: tepat 3 variasi caption + hashtag. Setiap variasi maksimal 150 karakter TOTAL termasuk spasi dan semua hashtag. Jangan sengaja membuat caption pendek. Gunakan ruang karakter secara optimal: targetkan kalimat isi sekitar 55-62 karakter sebelum hashtag (sesuaikan agar seluruh caption sedekat mungkin ke 150 karakter tanpa melewati batas). Isi caption minimal 50 karakter, informatif, utuh, punya subjek dan predikat jelas, serta menjelaskan kategori/fungsi/kebutuhan atau fitur yang benar-benar didukung deskripsi. Setiap variasi WAJIB menyebut nama produk atau frasa nama produk yang tetap spesifik dan mudah dikenali, minimal sekali di kalimat caption (bukan hanya di hashtag). Jangan menganggap judul produk menggantikan keyword di caption. Jangan gunakan kalimat kosong seperti 'pilih sesuai kebutuhan', 'cek detail produk', atau hanya menyebut nama produk. Tambahkan konteks manfaat atau kegunaan yang relevan berdasarkan deskripsi, bukan filler untuk mengejar karakter. Jangan kirim frasa, daftar komponen, atau kalimat menggantung. Hashtag Shopee fleksibel, jangan mewajibkan tiga hashtag tertentu atau jumlah tetap. Pilih hashtag secara bebas dari daftar referensi berikut sesuai relevansi dan sisa karakter: #ViralDiShopeeVideo #RacunShopee #DiskonRacunShopee #GakNyeselBelini #SpillBawaBerkah #Diskon50Persen #PromoNonStop #ShopeeCOD #GratisOngkirRPO #SpillRacunShopee. Sertakan hashtag nama produk atau fungsi produk yang spesifik jika relevan. Jumlah hashtag bebas; utamakan kombinasi yang relevan dan muat sebanyak mungkin tanpa melewati batas 150 karakter total. Jika hashtag produk panjang, kombinasikan dengan hashtag referensi yang lebih pendek; jika hashtag produk pendek, manfaatkan ruang untuk hashtag referensi tambahan. Tidak perlu memaksakan semua hashtag. Dilarang ada kata TikTok atau unsur TikTok. Jangan membuat judul baru. PENTING: kalimat di luar hashtag harus menjelaskan produk dan memberi konteks pencarian; bukan deretan keyword, pertanyaan kosong, atau CTA generik. Tiga variasi WAJIB punya fokus yang berbeda dan jangan mengulang satu keunggulan/ide dengan sinonim: VARIASI 1 fokus pada kategori produk dan kegunaan utamanya; VARIASI 2 fokus pada kebutuhan atau situasi calon pembeli yang berbeda, lalu jelaskan relevansi produk tanpa menjanjikan hasil; VARIASI 3 fokus pada satu fitur/komponen spesifik dari deskripsi dan apa perannya. Jangan mengulang pesan 'paket lengkap/tidak perlu beli satuan' di lebih dari satu variasi. Jangan mengulang daftar komponen yang sama di variasi 2 dan 3. Gunakan pembuka dan struktur kalimat berbeda. Setiap variasi harus memberi alasan berbeda untuk tertarik. Manfaat hanya boleh disimpulkan langsung dari fakta/fungsi yang disebut. Batas 150 karakter termasuk hashtag wajib: utamakan satu pesan yang jelas, bukan menjejalkan keyword. Jangan mengulang nama produk panjang-panjang karena judul sudah tampil terpisah.",
       "TIKTOK: tepat 3 variasi caption, masing-masing WAJIB menyebut nama produk atau frasa nama produk yang tetap spesifik dan mudah dikenali minimal sekali di kalimat caption (bukan hanya hashtag), lalu diakhiri 3 sampai 5 hashtag relevan. Dilarang ada kata atau unsur Shopee. Natural untuk video affiliate. Setiap variasi wajib punya kalimat isi yang informatif sebelum hashtag. Tiga variasi harus punya angle berbeda, bukan parafrasa: VARIASI 1 fokus keyword kategori/produk dan kegunaan utama; VARIASI 2 fokus masalah, kebutuhan, atau situasi spesifik calon pembeli dan bagaimana produk relevan; VARIASI 3 fokus satu fitur/komponen spesifik dan perannya. Jangan mengulang ide 'paket lengkap/tidak perlu beli satuan' atau daftar komponen yang sama di beberapa variasi. Gunakan pembuka, struktur, dan alasan membeli yang berbeda. Jangan sekadar mengganti sinonim. Hashtag harus spesifik, relevan dengan isi masing-masing caption, dan tidak hanya mengulang hashtag produk yang sama bila ada keyword yang lebih tepat. Dilarang CTA generik saja, klaim berlebihan, atau testimoni rekaan.",
       "Nama produk dari judul Catatan adalah keyword utama. Sebutkan nama produk secara natural di setiap variasi TikTok dan Shopee; boleh memakai bentuk singkat yang tetap spesifik bila nama terlalu panjang. Jangan sampai nama produk hanya muncul sebagai hashtag. Untuk TIKTOK, utamakan frasa kata kunci utama di awal caption secara natural. Buat 3 pendekatan berbeda: pencarian produk/fungsi, masalah-solusi, dan fitur/penggunaan. Untuk SHOPEE, utamakan nama kategori, fungsi/manfaat, atribut yang benar-benar ada pada deskripsi, serta frasa niat beli. Variasikan struktur kalimat dan sudut komunikasi; jangan hanya mengganti satu-dua kata. Pastikan caption tetap enak dibaca manusia, bukan daftar keyword. Jangan menulis klaim 'lolos uji', 'teruji', 'menjaga battery health', 'aman untuk kesehatan baterai', sertifikasi, atau hasil pengujian kecuali deskripsi produk secara eksplisit menyediakan bukti tersebut.\n      Kembalikan HANYA JSON valid tanpa markdown dengan struktur:",
       '{"shopee":["variasi 1","variasi 2","variasi 3"],"tiktok":["variasi 1","variasi 2","variasi 3"],"researchSummary":"ringkasan analisis produk, maksud pencarian, alasan pemilihan keyword, dan batasan data real-time","keywords":{"shopee":["keyword prioritas 1"],"tiktok":["keyword prioritas 1"]}}',
@@ -172,7 +182,7 @@ Deno.serve(async (req: Request) => {
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown) => safeShopee(value, productName)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
-    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.length === 5 && requiredTags.every((tag) => tags.includes(tag)) && tags.includes(makeShopeeProductHashtag(productName)) && optionalShopeePromoTags.some((tag) => tags.includes(tag)); });
+    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.includes(makeShopeeProductHashtag(productName)) && tags.every((tag) => tag === makeShopeeProductHashtag(productName) || shopeeReferenceTags.includes(tag)); });
     const tiktokValid = tiktok.every((v: string) => containsProductName(v.split(/\s+#/)[0], productName) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length >= 3) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length <= 5));
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
