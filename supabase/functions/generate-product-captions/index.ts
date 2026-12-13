@@ -37,9 +37,9 @@ function removeUnsupportedClaims(value: string) {
 }
 function makeShopeeProductHashtag(productName: string) {
   const words = clean(productName, 120)
-    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-zA-Z0-9]+/g, " ")
-    .trim().split(/\\s+/)
+    .trim().split(/\s+/)
     .filter(Boolean);
   let selected = "";
   for (const word of words) {
@@ -51,15 +51,15 @@ function makeShopeeProductHashtag(productName: string) {
 }
 function safeShopee(value: unknown, productName: string) {
   const original = clean(value, 1200);
-  let body = removeUnsupportedClaims(original.replace(/#[\\p{L}\\p{N}_]+/gu, " "))
-    .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\\s+/g, " ").trim();
+  let body = removeUnsupportedClaims(original.replace(/#[\p{L}\p{N}_]+/gu, " "))
+    .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
   const productTag = makeShopeeProductHashtag(productName);
   const promoTag = optionalShopeePromoTags[Math.floor(Math.random() * optionalShopeePromoTags.length)];
   const suffix = " " + [...requiredTags, productTag, promoTag].join(" ");
   const maxBody = 150 - suffix.length;
   if (!containsProductName(body, productName)) body = productNamePhrase(productName) + " " + body;
   if (body.length > maxBody) {
-    const complete = body.split(/(?<=[.!?])\\s+/)
+    const complete = body.split(/(?<=[.!?])\s+/)
       .map((sentence) => sentence.trim())
       .filter((sentence) => sentence.length >= 50 && sentence.length <= maxBody);
     body = complete.sort((x, y) => y.length - x.length)[0] || "";
@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown) => safeShopee(value, productName)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
-    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\\s+#/)[0].trim(); const tags = v.match(/#[\\p{L}\\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.length === 5 && requiredTags.every((tag) => tags.includes(tag)) && tags.includes(makeShopeeProductHashtag(productName)) && optionalShopeePromoTags.some((tag) => tags.includes(tag)); });
+    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.length === 5 && requiredTags.every((tag) => tags.includes(tag)) && tags.includes(makeShopeeProductHashtag(productName)) && optionalShopeePromoTags.some((tag) => tags.includes(tag)); });
     const tiktokValid = tiktok.every((v: string) => containsProductName(v.split(/\s+#/)[0], productName) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length >= 3) && ((v.match(/#[\p{L}\p{N}_]+/gu) || []).length <= 5));
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
