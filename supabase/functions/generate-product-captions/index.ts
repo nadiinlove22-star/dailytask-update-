@@ -82,10 +82,10 @@ function safeShopee(value: unknown, productName: string) {
 }
 function makeTikTokHashtag(value: unknown) {
   const words = clean(value, 100)
-    .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
-    .trim().split(/\\s+/)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim().split(/\s+/)
     .filter((word) => word && !/^(dan|atau|untuk|dengan|yang|dari|di|ke|the|and|for|produk)$/i.test(word));
   if (!words.length) return "";
   let tag = "";
@@ -98,12 +98,12 @@ function makeTikTokHashtag(value: unknown) {
 }
 function safeTikTok(value: unknown, productName: string, keywords: unknown) {
   const original = clean(value, 1200);
-  const generatedTags = (original.match(/#[\\p{L}\\p{N}_]+/gu) || [])
+  const generatedTags = (original.match(/#[\p{L}\p{N}_]+/gu) || [])
     .filter((tag) => tag.length <= 22 && !/shopee/i.test(tag) && !riskyClaims.test(tag));
   let body = original
-    .replace(/#[\\p{L}\\p{N}_]+/gu, " ")
+    .replace(/#[\p{L}\p{N}_]+/gu, " ")
     .replace(/shopee/gi, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
   body = removeUnsupportedClaims(body) || (productNamePhrase(productName) + " untuk kebutuhan penggunaan sehari-hari. Cek detail fitur sebelum memilih.");
   if (!containsProductName(body, productName)) body = productNamePhrase(productName) + " — " + body;
@@ -119,7 +119,7 @@ function safeTikTok(value: unknown, productName: string, keywords: unknown) {
   const tags: string[] = [];
   for (const candidate of candidates) {
     const tag = String(candidate || "").trim();
-    if (!tag || tag.length > 22 || !/^#[\\p{L}\\p{N}_]+$/u.test(tag) || /shopee/i.test(tag) || riskyClaims.test(tag)) continue;
+    if (!tag || tag.length > 22 || !/^#[\p{L}\p{N}_]+$/u.test(tag) || /shopee/i.test(tag) || riskyClaims.test(tag)) continue;
     if (!tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
     if (tags.length === 5) break;
   }
@@ -191,7 +191,7 @@ Deno.serve(async (req: Request) => {
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown) => safeShopee(value, productName)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
     const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= 50 && containsProductName(captionBody, productName) && tags.length <= 5 && tags.includes(makeShopeeProductHashtag(productName)) && tags.every((tag) => tag === makeShopeeProductHashtag(productName) || shopeeReferenceTags.includes(tag)); });
-    const tiktokValid = tiktok.every((v: string) => { const tags = v.match(/#[\\p{L}\\p{N}_]+/gu) || []; return containsProductName(v.split(/\\s+#/)[0], productName) && tags.length >= 3 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)) && !/shopee/i.test(v); });
+    const tiktokValid = tiktok.every((v: string) => { const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; const captionBody = v.split(/\s+#/)[0].trim(); return containsProductName(captionBody, productName) && tags.length >= 3 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)) && !/shopee/i.test(v); });
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid) {
       return json({ ok: false, errorCode: "GEMINI_INCOMPLETE_RESULT", error: "Hasil Gemini belum lengkap untuk tiga variasi tiap platform. Coba lagi." }, 200);
     }
