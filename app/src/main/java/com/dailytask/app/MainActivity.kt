@@ -145,7 +145,7 @@ class MainActivity : Activity() {
                 webView.visibility = View.VISIBLE
                 offlineView.visibility = View.GONE
                 pendingUpdateVersion?.let { version ->
-                    updatePrefs.edit().putString("active_version", version).apply()
+                    updatePrefs.edit().putString("active_version", version).remove("failed_version").apply()
                     pendingUpdateVersion = null
                     backupWebDir.deleteRecursively()
                 }
@@ -193,7 +193,8 @@ class MainActivity : Activity() {
                 val packageUrl = manifest.getString("package_url")
                 val expectedSha = manifest.getString("sha256").lowercase()
                 if (version.isBlank() || expectedSha.length != 64) return@execute
-                if (version == updatePrefs.getString("active_version", "bundled")) return@execute
+                if (version == updatePrefs.getString("active_version", "bundled") ||
+                    version == updatePrefs.getString("failed_version", null)) return@execute
 
                 val zipFile = File(otaRoot, "update.zip")
                 otaRoot.mkdirs()
@@ -218,8 +219,13 @@ class MainActivity : Activity() {
                     if (backupWebDir.exists()) backupWebDir.renameTo(activeWebDir)
                     throw IllegalStateException("Tidak bisa mengaktifkan pembaruan.")
                 }
-                pendingUpdateVersion = version
-                mainHandler.post { showApp() }
+                mainHandler.post {
+                    // Stop the bundled page before switching the asset source so an
+                    // earlier page-finished callback cannot mark the update prematurely.
+                    webView.stopLoading()
+                    pendingUpdateVersion = version
+                    showApp()
+                }
             } catch (error: Exception) {
                 android.util.Log.w("DailyTaskOTA", "Pembaruan otomatis dilewati; versi lokal tetap dipakai.", error)
                 File(otaRoot, "update.zip").delete()
@@ -337,8 +343,11 @@ class MainActivity : Activity() {
     private fun rollbackToPreviousVersion() {
         if (rollbackInProgress) return
         rollbackInProgress = true
+        val failedVersion = pendingUpdateVersion
         pendingUpdateVersion = null
-        updatePrefs.edit().remove("active_version").apply()
+        if (failedVersion != null) {
+            updatePrefs.edit().putString("failed_version", failedVersion).apply()
+        }
         activeWebDir.deleteRecursively()
         if (backupWebDir.exists()) backupWebDir.renameTo(activeWebDir)
         mainHandler.post {
