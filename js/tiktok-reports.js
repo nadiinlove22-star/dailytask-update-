@@ -109,9 +109,11 @@
   }
   async function loadXlsx() {
     if(window.XLSX) return;
-    await new Promise((resolve,reject)=>{
-      const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=resolve;s.onerror=()=>reject(new Error('Library pembaca Excel gagal dimuat. Periksa koneksi internet atau gunakan CSV.'));document.head.appendChild(s);
+    const load = src => new Promise((resolve,reject)=>{
+      const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>{s.remove();reject(new Error('gagal memuat '+src));};document.head.appendChild(s);
     });
+    try { await load('./vendor/xlsx.full.min.js'); }
+    catch (_) { await load('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js').catch(()=>{throw new Error('Library pembaca Excel gagal dimuat. Periksa koneksi internet atau gunakan CSV.');}); }
   }
   async function importFile(event) {
     const file=event?.target?.files?.[0]; if(!file) return;
