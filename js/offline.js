@@ -11,6 +11,9 @@
   let dbPromise = null;
   let syncPromise = null;
   let activeBaseCloudUpdatedAt = null;
+  const originalSaveData = window.saveData ? window.saveData.bind(window) : null;
+  const originalLoadDataFromSupabase = window.loadDataFromSupabase
+    ? window.loadDataFromSupabase.bind(window) : null;
 
   function openDb() {
     if (dbPromise) return dbPromise;
@@ -174,7 +177,12 @@
       return true;
     } catch (err) {
       console.error('Daily Task gagal menyimpan lokal:', err);
-      setStatus('● Gagal menyimpan lokal');
+      setStatus(navigator.onLine ? '● Penyimpanan lokal gagal · Mencoba cloud' : '● Gagal menyimpan lokal saat offline');
+      // IndexedDB can be unavailable or full. Preserve the original cloud-save path as a fallback.
+      if (navigator.onLine && originalSaveData) {
+        try { return await originalSaveData(); }
+        catch (cloudErr) { console.error('Cadangan cloud juga gagal:', cloudErr); }
+      }
       return false;
     }
   };
@@ -193,6 +201,11 @@
       local = await readSnapshot(currentUser.id);
     } catch (err) {
       console.error('Gagal membaca cache lokal Daily Task:', err);
+      // If local storage is unavailable, retain the app's proven cloud-loading behavior.
+      if (navigator.onLine && originalLoadDataFromSupabase) {
+        setStatus('● Cache lokal tidak tersedia · Memuat cloud');
+        return originalLoadDataFromSupabase(callback);
+      }
     }
 
     if (local) {
