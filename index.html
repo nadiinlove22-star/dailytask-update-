@@ -371,7 +371,10 @@
             </div>
             <form onsubmit="handleAuthSubmit(event)" class="flex flex-col gap-2">
                 <input type="email" id="auth-email" required placeholder="Email" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
-                <input type="password" id="auth-password" required placeholder="Password" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <div class="relative flex items-center">
+                    <input type="password" id="auth-password" required placeholder="Password" autocomplete="current-password" class="w-full bg-slate-800 border border-slate-700 rounded-lg pl-3 pr-11 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <button type="button" onclick="const p=document.getElementById('auth-password'); const show=p.type==='password'; p.type=show?'text':'password'; this.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password'); this.setAttribute('title',show?'Sembunyikan password':'Tampilkan password'); this.textContent=show?'🙈':'👁';" aria-label="Tampilkan password" title="Tampilkan password" class="absolute right-2.5 flex h-7 w-7 items-center justify-center rounded-md text-sm text-slate-400 hover:text-emerald-300 focus:outline-none focus:ring-1 focus:ring-emerald-500">👁</button>
+                </div>
                 <button type="submit" id="auth-submit-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold py-2 rounded-xl text-xs transition mt-1">Masuk</button>
             </form>
             <div class="flex flex-col gap-1.5 text-center pt-2 border-t border-slate-800">
