@@ -96,7 +96,19 @@
     const host=$('tiktok-report-content'); if(!host) return;
     const report=currentReport();
     if(!report || !report.rows.length) {
-      host.innerHTML='<div class="rounded-xl border border-slate-800 bg-slate-900/70 p-5 text-center"><div class="mb-2 text-2xl">📂</div><p class="text-sm font-semibold text-slate-200">Belum ada laporan TikTok</p><p class="mt-1 text-xs leading-relaxed text-slate-400">Impor file ekspor pesanan TikTok (.xlsx, .xls, atau .csv). Ringkasan dan nama produk akan disusun otomatis.</p></div>';
+      host.innerHTML=`
+        <section class="overflow-hidden rounded-2xl border border-emerald-800/40 bg-gradient-to-br from-[#173c2b] via-[#14251f] to-[#111a17] p-4">
+          <div class="flex items-center gap-3">
+            <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-400/15 text-2xl">📥</div>
+            <div><p class="text-sm font-extrabold text-white">Mulai dari data ekspor</p><p class="mt-1 text-[11px] leading-relaxed text-emerald-100/70">Impor file pesanan TikTok. Ringkasan, produk, dan komisi akan dihitung otomatis.</p></div>
+          </div>
+          <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl border border-white/10 bg-black/15 p-2"><p class="text-lg">📦</p><p class="mt-1 text-[9px] text-slate-300">Pesanan</p></div>
+            <div class="rounded-xl border border-white/10 bg-black/15 p-2"><p class="text-lg">💰</p><p class="mt-1 text-[9px] text-slate-300">Komisi</p></div>
+            <div class="rounded-xl border border-white/10 bg-black/15 p-2"><p class="text-lg">🏷️</p><p class="mt-1 text-[9px] text-slate-300">Produk</p></div>
+          </div>
+          <p class="mt-3 text-center text-[10px] text-slate-400">Mendukung Excel (.xlsx / .xls) dan CSV</p>
+        </section>`;
       return;
     }
     const rows=report.rows;
@@ -122,44 +134,54 @@
     const contents=new Set(rows.map(r=>r.contentId).filter(Boolean));
     const dateValues=rows.map(r=>r.orderDate).filter(Boolean).sort();
     const dateLabel=dateValues.length?esc(dateValues[0])+(dateValues[dateValues.length-1]!==dateValues[0]?' – '+esc(dateValues[dateValues.length-1]):''):'Tanggal tidak tersedia';
+    const pct=n=>rows.length?Math.round(n/rows.length*100):0;
+    const statusItem=(label,count,color,bar)=>`<div><div class="mb-1 flex items-center justify-between gap-2 text-[11px]"><span class="${color}">${label}</span><b class="tabular-nums text-white">${number(count)} <span class="font-normal text-slate-500">· ${pct(count)}%</span></b></div><div class="h-1.5 overflow-hidden rounded-full bg-slate-800"><div class="h-full rounded-full ${bar}" style="width:${pct(count)}%"></div></div></div>`;
     host.innerHTML=`
-      <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0"><p class="text-sm font-bold text-white">Ringkasan performa</p><p class="mt-1 truncate text-[10px] text-slate-400">${esc(report.sourceName||'File TikTok')} · ${dateLabel}</p></div>
-          <button type="button" onclick="exportTikTokReportCsv()" class="shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200">Ekspor CSV</button>
+      <section class="relative overflow-hidden rounded-2xl border border-emerald-700/40 bg-gradient-to-br from-[#183d2b] via-[#172a22] to-[#111a17] p-4 shadow-lg shadow-black/20">
+        <div class="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-emerald-300/10 blur-2xl"></div>
+        <div class="relative flex items-start justify-between gap-3">
+          <div class="min-w-0"><span class="inline-flex rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2 py-1 text-[9px] font-bold tracking-wider text-emerald-200">RINGKASAN AFFILIATE</span><h3 class="mt-2 text-lg font-extrabold tracking-tight text-white">Performa penjualan</h3><p class="mt-1 break-words text-[10px] text-emerald-100/65">${esc(report.sourceName||'File TikTok')} · ${dateLabel}</p></div>
+          <button type="button" onclick="exportTikTokReportCsv()" class="relative shrink-0 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-[10px] font-semibold text-white active:scale-95">↧ Ekspor</button>
         </div>
-        <div class="mt-3 grid grid-cols-2 gap-2">
-          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3"><p class="text-[10px] text-slate-400">Pesanan unik</p><p class="mt-1 text-xl font-bold text-white tabular-nums">${number(uniqueOrders.size)}</p></div>
-          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3"><p class="text-[10px] text-slate-400">Unit terjual</p><p class="mt-1 text-xl font-bold text-white tabular-nums">${number(units)}</p></div>
-          <div class="rounded-lg border border-slate-800 bg-slate-950/60 p-3"><p class="text-[10px] text-slate-400">GMV tercatat</p><p class="mt-1 text-sm font-bold text-white tabular-nums">${money(gmv)}</p></div>
-          <div class="rounded-lg border border-emerald-800/50 bg-emerald-950/25 p-3"><p class="text-[10px] text-emerald-300">Pendapatan final*</p><p class="mt-1 text-sm font-bold text-emerald-200 tabular-nums">${money(paidEarnings)}</p></div>
+        <div class="relative mt-4 rounded-xl border border-white/10 bg-black/15 p-3">
+          <p class="text-[10px] font-medium text-emerald-100/70">Pendapatan final tercatat</p>
+          <p class="mt-1 break-words text-2xl font-black tracking-tight text-white tabular-nums">${money(paidEarnings)}</p>
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+            <div><p class="text-[9px] text-slate-400">Pesanan unik</p><p class="mt-1 text-sm font-bold text-white">${number(uniqueOrders.size)}</p></div>
+            <div><p class="text-[9px] text-slate-400">Unit terjual</p><p class="mt-1 text-sm font-bold text-white">${number(units)}</p></div>
+            <div><p class="text-[9px] text-slate-400">GMV</p><p class="mt-1 text-xs font-bold text-white">${money(gmv)}</p></div>
+          </div>
         </div>
-        <p class="mt-2 text-[9px] leading-relaxed text-slate-500">*Akumulasi pendapatan akhir pada baris berstatus lunas/selesai. Angka mengikuti kolom yang tersedia di file ekspor.</p>
+        <p class="relative mt-2 text-[9px] leading-relaxed text-emerald-100/55">Pendapatan final dihitung dari baris berstatus lunas/selesai dan kolom yang tersedia di file.</p>
       </section>
-      <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-        <div class="mb-3 flex items-center justify-between"><p class="text-xs font-bold text-white">Status pesanan</p><span class="text-[10px] text-slate-500">${number(rows.length)} baris data</span></div>
-        <div class="space-y-2 text-xs">
-          <div class="flex items-center justify-between"><span class="text-emerald-300">Dibayar / selesai</span><b class="tabular-nums text-white">${number(statusCounts.paid)}</b></div>
-          <div class="flex items-center justify-between"><span class="text-amber-300">Diproses</span><b class="tabular-nums text-white">${number(statusCounts.processing)}</b></div>
-          <div class="flex items-center justify-between"><span class="text-sky-300">Menunggu pembayaran</span><b class="tabular-nums text-white">${number(statusCounts.waiting)}</b></div>
-          <div class="flex items-center justify-between"><span class="text-rose-300">Batal / tidak memenuhi</span><b class="tabular-nums text-white">${number(statusCounts.excluded)}</b></div>
-          <div class="flex items-center justify-between"><span class="text-slate-400">Status lainnya</span><b class="tabular-nums text-white">${number(statusCounts.other)}</b></div>
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
+        <div class="mb-3 flex items-center justify-between"><div><p class="text-sm font-bold text-white">Status pesanan</p><p class="mt-0.5 text-[10px] text-slate-500">Sebaran dari ${number(rows.length)} baris data</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-300">${number(rows.length)} data</span></div>
+        <div class="space-y-3">
+          ${statusItem('Dibayar / selesai',statusCounts.paid,'text-emerald-300','bg-emerald-400')}
+          ${statusItem('Diproses',statusCounts.processing,'text-amber-300','bg-amber-400')}
+          ${statusItem('Menunggu pembayaran',statusCounts.waiting,'text-sky-300','bg-sky-400')}
+          ${statusItem('Batal / tidak memenuhi',statusCounts.excluded,'text-rose-300','bg-rose-400')}
+          ${statusItem('Status lainnya',statusCounts.other,'text-slate-400','bg-slate-500')}
         </div>
       </section>
-      <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-        <div class="mb-2 flex items-center justify-between gap-2"><p class="text-xs font-bold text-white">Rincian produk</p><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span></div>
-        <p class="mb-2 text-[10px] text-slate-500">Nama yang cocok akan mengikuti Catatan. Nama yang belum cocok tetap memakai nama dari file TikTok.</p>
-        <div class="overflow-x-auto"><table class="w-full min-w-[330px] text-left text-[10px]">
-          <thead><tr class="border-b border-slate-700 text-slate-500"><th class="py-2 pr-2 font-medium">Nama produk</th><th class="px-2 text-right font-medium">Order</th><th class="px-2 text-right font-medium">Unit</th><th class="pl-2 text-right font-medium">Pendapatan</th></tr></thead>
-          <tbody>${productRows.slice(0,50).map(p=>`<tr class="border-b border-slate-800/80"><td class="max-w-[145px] py-2 pr-2"><div class="break-words font-medium text-slate-200">${esc(p.name)}</div><span class="mt-0.5 inline-block rounded px-1.5 py-0.5 text-[9px] ${p.matched?'bg-emerald-900/40 text-emerald-300':'bg-slate-800 text-slate-500'}">${p.matched?'Sesuai Catatan':'Nama file'}</span></td><td class="px-2 text-right tabular-nums text-slate-300">${number(p.orders.size)}</td><td class="px-2 text-right tabular-nums text-slate-300">${number(p.units)}</td><td class="whitespace-nowrap pl-2 text-right tabular-nums text-emerald-300">${money(p.earnings)}</td></tr>`).join('')}</tbody>
-        </table></div>
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
+        <div class="mb-3 flex items-center justify-between gap-2"><div><p class="text-sm font-bold text-white">Produk teratas</p><p class="mt-0.5 text-[10px] text-slate-500">Diurutkan berdasarkan pendapatan final</p></div><span class="rounded-lg bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300">${number(productRows.length)} produk</span></div>
+        <div class="space-y-2">${productRows.slice(0,50).map((p,i)=>`<div class="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-950/40 p-2.5">
+          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${i===0?'bg-amber-400/15 text-amber-300':'bg-slate-800 text-slate-400'} text-[10px] font-extrabold">${i+1}</div>
+          <div class="min-w-0 flex-1"><p class="break-words text-[11px] font-semibold leading-snug text-slate-100">${esc(p.name)}</p><div class="mt-1 flex flex-wrap items-center gap-1.5 text-[9px] text-slate-500"><span>${number(p.orders.size)} order</span><span>·</span><span>${number(p.units)} unit</span><span class="rounded px-1.5 py-0.5 ${p.matched?'bg-emerald-900/40 text-emerald-300':'bg-slate-800 text-slate-400'}">${p.matched?'Catatan':'Nama file'}</span></div></div>
+          <div class="shrink-0 text-right"><p class="text-[11px] font-bold text-emerald-300">${money(p.earnings)}</p><p class="mt-0.5 text-[9px] text-slate-500">pendapatan</p></div>
+        </div>`).join('')}</div>
       </section>
-      <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-        <div class="flex items-center justify-between"><p class="text-xs font-bold text-white">Konten & data impor</p><span class="text-[10px] text-slate-500">${esc(report.importedAt||'')}</span></div>
-        <div class="mt-2 grid grid-cols-2 gap-2"><div class="rounded-lg bg-slate-950/50 p-2"><p class="text-[10px] text-slate-500">Content ID unik</p><p class="mt-1 text-sm font-semibold text-white">${number(contents.size)}</p></div><div class="rounded-lg bg-slate-950/50 p-2"><p class="text-[10px] text-slate-500">Kolom terbaca</p><p class="mt-1 text-sm font-semibold text-white">${number(report.headers?.length||0)}</p></div></div>
-        <p class="mt-2 text-[10px] text-slate-500">Impor ulang memperbarui baris yang sama. Data mentah tetap tersimpan untuk ekspor CSV.</p>
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
+        <div class="flex items-center justify-between"><div><p class="text-sm font-bold text-white">Data yang tersimpan</p><p class="mt-0.5 text-[10px] text-slate-500">Data sumber tetap dipertahankan</p></div><span class="text-[10px] text-slate-500">${esc(report.importedAt||'')}</span></div>
+        <div class="mt-3 grid grid-cols-3 gap-2">
+          <div class="rounded-xl bg-slate-950/60 p-2"><p class="text-[9px] text-slate-500">Content ID</p><p class="mt-1 text-sm font-bold text-white">${number(contents.size)}</p></div>
+          <div class="rounded-xl bg-slate-950/60 p-2"><p class="text-[9px] text-slate-500">Kolom</p><p class="mt-1 text-sm font-bold text-white">${number(report.headers?.length||0)}</p></div>
+          <div class="rounded-xl bg-slate-950/60 p-2"><p class="text-[9px] text-slate-500">Sheet</p><p class="mt-1 text-sm font-bold text-white">${number(report.sheets?.length||1)}</p></div>
+        </div>
+        <p class="mt-2 text-[10px] leading-relaxed text-slate-500">Impor ulang memperbarui pesanan yang sama. Seluruh kolom sumber disimpan dan dapat diekspor kembali sebagai CSV.</p>
       </section>
-      <div class="flex items-center justify-between gap-2"><span class="text-[10px] text-slate-500">Terakhir diperbarui: ${esc(report.importedAt||'—')}</span><button type="button" onclick="clearTikTokReport()" class="shrink-0 text-[10px] text-rose-400">Hapus laporan</button></div>`;
+      <div class="flex items-center justify-between gap-2 px-1"><span class="text-[10px] text-slate-500">Diperbarui: ${esc(report.importedAt||'—')}</span><button type="button" onclick="clearTikTokReport()" class="rounded-lg px-2 py-1.5 text-[10px] text-rose-400">Hapus laporan</button></div>`;
   }
   async function loadXlsx() {
     if(window.XLSX) return;
