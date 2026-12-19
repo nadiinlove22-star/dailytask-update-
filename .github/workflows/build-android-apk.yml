@@ -37,12 +37,30 @@ jobs:
         run: node --check js/offline.js && node --check sw.js && node --check tests/offline-layer.test.cjs
       - name: Test offline persistence and sync behavior
         run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs
+      - name: Package web app and offline runtime into APK
+        run: |
+          mkdir -p app/src/main/assets/www app/src/main/assets/vendor
+          cp index.html manifest.json sw.js app/src/main/assets/www/
+          cp -R js app/src/main/assets/www/
+          curl -fL --retry 3 "https://cdn.tailwindcss.com" -o app/src/main/assets/vendor/tailwindcss.js
+          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" -o app/src/main/assets/vendor/supabase.js
+          test -s app/src/main/assets/www/index.html
+          test -s app/src/main/assets/www/js/offline.js
+          test -s app/src/main/assets/vendor/tailwindcss.js
+          test -s app/src/main/assets/vendor/supabase.js
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
+      - name: Verify APK contains bundled offline app
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          unzip -l "$APK" | grep -q "assets/www/index.html"
+          unzip -l "$APK" | grep -q "assets/www/js/offline.js"
+          unzip -l "$APK" | grep -q "assets/vendor/tailwindcss.js"
+          unzip -l "$APK" | grep -q "assets/vendor/supabase.js"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Daily-Task-debug-APK
+          name: Daily-Task-offline-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
