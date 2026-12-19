@@ -1,11 +1,69 @@
-self.addEventListener('install', (e) => {
-  self.skipWaiting();
+const CACHE_NAME = 'daily-task-shell-v3';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './js/config.js?v=20261103-04',
+  './js/storage.js?v=2026120607',
+  './js/offline.js?v=20261220-01',
+  './js/ui.js?v=2026120607',
+  './js/advanced.js?v=20261212-01',
+  './js/app.js?v=20261027-57'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(CORE_ASSETS);
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (e) => {
-  return self.clients.claim();
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith('daily-task-shell-') && key !== CACHE_NAME)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (e) => {
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+async function cacheResponse(request, response) {
+  if (!response || !(response.ok || response.type === 'opaque')) return;
+  const cache = await caches.open(CACHE_NAME);
+  await cache.put(request, response.clone());
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  const isAppOrigin = url.origin === self.location.origin;
+  const isAllowedCdn = ['cdn.jsdelivr.net', 'cdn.tailwindcss.com'].includes(url.hostname)
+    && ['script', 'style', 'font'].includes(request.destination);
+
+  // Never cache Supabase API/Auth calls or other user-specific network responses.
+  if (!isAppOrigin && !isAllowedCdn) return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: isAppOrigin });
+    if (cached) {
+      event.waitUntil(fetch(request).then(response => cacheResponse(request, response)).catch(() => {}));
+      return cached;
+    }
+
+    try {
+      const response = await fetch(request);
+      await cacheResponse(request, response);
+      return response;
+    } catch (error) {
+      if (request.mode === 'navigate') {
+        const shell = await cache.match('./index.html');
+        if (shell) return shell;
+      }
+      throw error;
+    }
+  })());
 });
