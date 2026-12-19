@@ -87,21 +87,34 @@
     if (/awaiting|unpaid|belum bayar|menunggu pembayaran/.test(s)) return 'waiting';
     return 'other';
   }
+  // Pencocokan nama produk ke Catatan: toleran terhadap embel-embel pada judul ekspor,
+  // tetapi menolak kecocokan yang hanya mengandalkan kata kategori terlalu umum.
+  const MATCH_STOPWORDS = new Set(['dan','atau','untuk','dengan','yang','dari','di','ke','the','and','for','new','original','ori','produk','barang','murah','promo','diskon','viral','terlaris','official','resmi']);
+  function matchTokens(value) {
+    return [...new Set(norm(value).split(' ').filter(token => token && !MATCH_STOPWORDS.has(token)))];
+  }
   function matchNoteName(productName, notes) {
-    const source=norm(productName);
-    if(!source || !notes.length) return null;
+    const sourceTokens=matchTokens(productName);
+    if(!sourceTokens.length || !notes.length) return null;
     const candidates=notes.map(note=>{
-      const target=norm(note.name);
-      if(!target) return {note,score:0};
-      if(source===target) return {note,score:1};
-      const a=new Set(source.split(' ').filter(Boolean)), b=new Set(target.split(' ').filter(Boolean));
-      const intersection=[...a].filter(token=>b.has(token)).length;
-      const overlap=intersection/Math.max(1,Math.max(a.size,b.size));
-      const containment=(source.includes(target)||target.includes(source)) ? Math.min(source.length,target.length)/Math.max(source.length,target.length) : 0;
-      return {note,score:Math.max(overlap,containment)};
+      const targetTokens=matchTokens(note.name);
+      if(!targetTokens.length) return {note,score:0,coverage:0};
+      if(norm(productName)===norm(note.name)) return {note,score:1,coverage:1};
+      const sourceSet=new Set(sourceTokens), targetSet=new Set(targetTokens);
+      const common=targetTokens.filter(token=>sourceSet.has(token));
+      const coverage=common.length/targetTokens.length;
+      const precision=common.length/sourceTokens.length;
+      const distinctive=common.filter(token=>token.length>=4).length;
+      // Catatan harus tercakup hampir seluruhnya dalam nama ekspor. Kata tambahan seperti
+      // "kuku palsu" tidak menggagalkan "Mefa nail glue", tetapi "lem kuku" sendiri
+      // tidak otomatis cocok ke banyak catatan berbeda.
+      const score=(coverage*0.78)+(precision*0.12)+(Math.min(distinctive,2)/2*0.10);
+      const enoughEvidence=targetTokens.length>=2 ? coverage>=0.8 && distinctive>=1 : (common.length===1 && common[0].length>=6 && sourceTokens.length===1);
+      return {note,score,coverage,enoughEvidence};
     }).sort((a,b)=>b.score-a.score);
-    if(!candidates.length || candidates[0].score<0.82) return null;
-    if(candidates[1] && candidates[0].score-candidates[1].score<0.08) return null;
+    if(!candidates.length || !candidates[0].enoughEvidence || candidates[0].score<0.78) return null;
+    if(candidates[1] && (candidates[0].score-candidates[1].score<0.12 ||
+       (candidates[1].coverage===1 && candidates[0].coverage===1))) return null;
     return candidates[0].note;
   }
   function render() {
