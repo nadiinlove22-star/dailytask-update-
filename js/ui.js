@@ -1049,7 +1049,7 @@ function showTabRenderError(tabName, error, hostId) {
 
 function switchTab(tabName) {
 
-    if (!['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(tabName)) tabName = 'tasks';
+    if (!['tasks', 'notes', 'analysis', 'stats', 'reports', 'settings'].includes(tabName)) tabName = 'tasks';
 
     if (!currentUser && tabName !== 'settings') {
         openLoginModal();
@@ -1077,8 +1077,8 @@ function switchTab(tabName) {
 
             btn.className =
                 (n === tabName)
-                    ? 'flex flex-col items-center justify-center text-emerald-400 font-medium w-1/5 py-1 transition'
-                    : 'flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/5 py-1 transition';
+                    ? 'flex flex-col items-center justify-center text-emerald-400 font-medium w-1/6 py-1 transition'
+                    : 'flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition';
         }
     });
 
