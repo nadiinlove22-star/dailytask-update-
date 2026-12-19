@@ -472,7 +472,9 @@
 <script src="js/advanced.js?v=20261212-01"></script>
 <script src="js/app.js?v=20261027-57"></script>
 <script>
-  if ('serviceWorker' in navigator) {
+  // The Android APK contains the complete app shell and runtime libraries.
+  // It uses IndexedDB directly; the PWA service worker is only needed on the hosted web app.
+  if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net') {
     navigator.serviceWorker.register('./sw.js')
       .then(() => console.log('Service Worker Registered'))
       .catch(err => console.log('SW Error:', err));
