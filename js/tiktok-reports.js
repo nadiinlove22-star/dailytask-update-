@@ -117,6 +117,45 @@
        (candidates[1].coverage===1 && candidates[0].coverage===1))) return null;
     return candidates[0].note;
   }
+  let aiMatchInFlight = false;
+  let aiMatchAttemptFingerprint = '';
+  function reportMatchFingerprint(products, notes) {
+    return JSON.stringify([products.slice().sort(), notes.map(n=>[String(n.id),String(n.name||'')]).sort((a,b)=>a[0].localeCompare(b[0]))]);
+  }
+  async function matchReportProductsWithAI(force=false) {
+    const report=currentReport();
+    const notes=Array.isArray(progressData?.__notes)?progressData.__notes:[];
+    if(!report || !report.rows.length || !notes.length || typeof supabaseClient==='undefined' || !supabaseClient?.functions) return;
+    const products=[...new Set(report.rows.map(r=>String(r.product||'').trim()).filter(Boolean))].slice(0,120);
+    const fingerprint=reportMatchFingerprint(products,notes);
+    const cached=progressData.__tiktokReportAiMatches;
+    if(!force && cached?.fingerprint===fingerprint) return;
+    if(aiMatchInFlight || (!force && aiMatchAttemptFingerprint===fingerprint)) return;
+    aiMatchInFlight=true; aiMatchAttemptFingerprint=fingerprint;
+    const status=$('tiktok-report-ai-match-status');
+    if(status) status.textContent='Gemini sedang mencocokkan nama produk dengan Catatan…';
+    try {
+      const response=await supabaseClient.functions.invoke('match-report-products',{body:{products,notes:notes.map(n=>({id:String(n.id),name:String(n.name||'')}))}});
+      const data=response?.data;
+      if(response?.error || !data?.ok || !Array.isArray(data.matches)) {
+        const detail=data?.detail||data?.error||response?.error?.message||'Layanan AI belum tersedia.';
+        throw new Error(detail);
+      }
+      const mapping={};
+      data.matches.forEach(item=>{
+        if(item?.product && item?.noteId && Number(item.confidence)>=0.86 &&
+           notes.some(n=>String(n.id)===String(item.noteId))) mapping[item.product]=String(item.noteId);
+      });
+      progressData.__tiktokReportAiMatches={fingerprint,mapping,matchedAt:new Date().toISOString(),model:data.model||'Gemini'};
+      if(typeof saveData==='function') await saveData();
+      if(status) status.textContent='Pencocokan Gemini selesai · '+Object.keys(mapping).length+' nama produk terhubung ke Catatan.';
+      render();
+    } catch(error) {
+      console.warn('Pencocokan nama produk dengan Gemini gagal:',error);
+      if(status) status.textContent='AI belum bisa mencocokkan saat ini. Nama produk tetap ditampilkan dengan pencocokan otomatis lokal.';
+    } finally { aiMatchInFlight=false; }
+  }
+  window.matchTikTokReportProducts=()=>matchReportProductsWithAI(true);
   function render() {
     const host=$('tiktok-report-content'); if(!host) return;
     const report=currentReport();
@@ -129,11 +168,18 @@
     }
     const rows=report.rows;
     const notes=Array.isArray(progressData?.__notes)?progressData.__notes:[];
+    const uniqueProductNames=[...new Set(rows.map(r=>String(r.product||'').trim()).filter(Boolean))].slice(0,120);
+    const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
+    const aiMatchCache=progressData?.__tiktokReportAiMatches;
+    if(notes.length && aiMatchCache?.fingerprint!==matchFingerprint) Promise.resolve().then(()=>matchReportProductsWithAI(false));
+    const aiMapping=aiMatchCache?.fingerprint===matchFingerprint?(aiMatchCache.mapping||{}):{};
     const paid=rows.filter(r=>statusGroup(r.status)==='paid');
     const uniqueOrders=new Set(rows.map(r=>r.orderId).filter(Boolean));
     const products=new Map();
     for(const r of rows){
-      const matched=matchNoteName(r.product,notes), displayName=matched?.name||r.product;
+      const aiNoteId=aiMapping[String(r.product||'')];
+      const aiMatched=aiNoteId?notes.find(n=>String(n.id)===String(aiNoteId)):null;
+      const matched=aiMatched||matchNoteName(r.product,notes), displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
       const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,productUrl:''};
       if(!p.productUrl && r.productUrl)p.productUrl=r.productUrl;
@@ -174,7 +220,7 @@
         </div>
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-        <div class="mb-2 flex items-center justify-between"><p class="text-xs font-semibold text-white">Produk</p><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span></div>
+        <div class="mb-2 flex items-center justify-between gap-2"><div><p class="text-xs font-semibold text-white">Produk</p><p id="tiktok-report-ai-match-status" class="mt-0.5 text-[9px] text-slate-500">${aiMatchCache?.fingerprint===matchFingerprint?'Pencocokan Gemini tersimpan':'Nama produk akan dicocokkan dengan Catatan'}</p></div><div class="flex items-center gap-2"><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span><button type="button" onclick="matchTikTokReportProducts()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] text-sky-300">Cocokkan AI</button></div></div>
         <div class="divide-y divide-slate-800">
           ${productRows.slice(0,50).map((p,i)=>`<div class="flex items-center gap-2 py-2">
             <span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span>
