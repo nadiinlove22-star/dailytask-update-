@@ -287,19 +287,13 @@
 
 
         <!-- TAB: LAPORAN TIKTOK -->
-        <div id="tab-reports" class="tab-page hidden flex flex-col gap-3 pb-20">
-            <section class="relative overflow-hidden rounded-2xl border border-emerald-600/30 bg-gradient-to-br from-[#1b4932] via-[#172b22] to-[#111a17] p-4 shadow-lg shadow-black/20">
-                <div class="absolute -right-7 -top-9 h-32 w-32 rounded-full bg-emerald-300/15 blur-2xl"></div>
-                <div class="relative flex items-center justify-between gap-3">
-                    <div><span class="text-[9px] font-bold tracking-[.18em] text-emerald-200/80">TIKTOK AFFILIATE</span><h2 class="mt-1 text-lg font-black tracking-tight text-white">Laporan Penjualan</h2><p class="mt-1 text-[10px] text-emerald-100/70">Pesanan, produk, GMV, dan komisi dalam satu ringkasan.</p></div>
-                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/10 text-2xl">📊</div>
-                </div>
-                <div class="relative mt-3 flex items-center gap-2 border-t border-white/10 pt-3 text-[10px] text-emerald-100/80"><span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span>Sinkron dari file ekspor · tanpa input manual</div>
-            </section>
-            <p id="tiktok-report-import-status" class="rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] text-slate-400" aria-live="polite">Belum ada file baru yang dipilih.</p>
-            
+        <div id="tab-reports" class="tab-page hidden flex flex-col gap-2 pb-20">
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-bold text-white">Laporan Penjualan</h2>
+                <span id="tiktok-report-import-status" class="text-[10px] text-slate-500" aria-live="polite">Siap</span>
+            </div>
             <button id="tiktok-report-import-button" type="button" onclick="openTikTokReportPicker()" class="hidden" aria-hidden="true" tabindex="-1">Impor</button>
-            <div id="tiktok-report-content" class="flex flex-col gap-3"></div>
+            <div id="tiktok-report-content" class="flex flex-col gap-2"></div>
         </div>
 
         <!-- TAB 4: JADWAL AFFILIATE 30 HARI -->
