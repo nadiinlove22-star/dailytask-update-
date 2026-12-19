@@ -114,25 +114,40 @@ class MainActivity : Activity() {
             ): Boolean {
                 this@MainActivity.fileChooserCallback?.onReceiveValue(null)
                 this@MainActivity.fileChooserCallback = filePathCallback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-                        "text/csv",
-                        "application/vnd.ms-excel",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    ))
-                }
+                val mimeTypes = arrayOf(
+                    "text/csv",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
                 return try {
-                    startActivityForResult(
-                        Intent.createChooser(intent, "Pilih file laporan TikTok"),
-                        fileChooserRequestCode
-                    )
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, fileChooserRequestCode)
                     true
-                } catch (error: Exception) {
-                    this@MainActivity.fileChooserCallback?.onReceiveValue(null)
-                    this@MainActivity.fileChooserCallback = null
-                    false
+                } catch (documentError: Exception) {
+                    try {
+                        val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivityForResult(
+                            Intent.createChooser(fallback, "Pilih file laporan TikTok"),
+                            fileChooserRequestCode
+                        )
+                        true
+                    } catch (fallbackError: Exception) {
+                        android.util.Log.e("DailyTaskImport", "Tidak bisa membuka pemilih file", fallbackError)
+                        Toast.makeText(this@MainActivity, "Pemilih file tidak dapat dibuka di perangkat ini.", Toast.LENGTH_LONG).show()
+                        this@MainActivity.fileChooserCallback?.onReceiveValue(null)
+                        this@MainActivity.fileChooserCallback = null
+                        false
+                    }
                 }
             }
         }
