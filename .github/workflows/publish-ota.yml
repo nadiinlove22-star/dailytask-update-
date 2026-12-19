@@ -1,0 +1,68 @@
+name: Publish Daily Task OTA Update
+
+on:
+  push:
+    branches:
+      - offline-first
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest app code
+        uses: actions/checkout@v4
+        with:
+          ref: offline-first
+
+      - name: Check web app syntax
+        run: |
+          node --check js/config.js
+          node --check js/storage.js
+          node --check js/offline.js
+          node --check js/ui.js
+          node --check js/advanced.js
+          node --check js/tiktok-reports.js
+          node --check js/app.js
+          node --check sw.js
+
+      - name: Assemble OTA web package
+        run: |
+          rm -rf ota-package
+          mkdir -p ota-package/vendor
+          cp index.html manifest.json sw.js ota-package/
+          cp -R js ota-package/
+          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -o ota-package/vendor/xlsx.full.min.js
+          test -s ota-package/index.html
+          test -s ota-package/js/offline.js
+          test -s ota-package/vendor/xlsx.full.min.js
+          (cd ota-package && zip -qr ../daily-task-web.zip .)
+          SHA256=$(sha256sum daily-task-web.zip | cut -d ' ' -f 1)
+          cat > ota-manifest.json <<EOF
+          {
+            "version": "${GITHUB_SHA}",
+            "package_url": "https://github.com/nadiinlove22-star/dailytask-update-/releases/download/ota-latest/daily-task-web.zip",
+            "sha256": "${SHA256}"
+          }
+          EOF
+          test -s daily-task-web.zip
+          test -s ota-manifest.json
+          cat ota-manifest.json
+
+      - name: Publish or replace latest OTA release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ota-latest
+          target_commitish: ${{ github.sha }}
+          name: Daily Task OTA
+          body: Automated web-app update package for the Android app.
+          files: |
+            daily-task-web.zip
+            ota-manifest.json
+          overwrite_files: true
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
