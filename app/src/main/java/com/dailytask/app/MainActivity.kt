@@ -39,7 +39,7 @@ class MainActivity : Activity() {
     private val backupWebDir by lazy { File(otaRoot, "previous") }
     @Volatile private var pendingUpdateVersion: String? = null
     @Volatile private var rollbackInProgress = false
-    @Volatile private var updateCheckStarted = false
+    @Volatile private var lastUpdateCheckAt = 0L
 
     companion object {
         private const val HOME_URL = "https://appassets.androidplatform.net/assets/www/index.html"
@@ -153,6 +153,10 @@ class MainActivity : Activity() {
         }
 
         if (savedInstanceState == null) showApp() else webView.restoreState(savedInstanceState)
+    }
+
+    override fun onResume() {
+        super.onResume()
         checkForOtaUpdate()
     }
 
@@ -183,8 +187,9 @@ class MainActivity : Activity() {
     }
 
     private fun checkForOtaUpdate() {
-        if (updateCheckStarted) return
-        updateCheckStarted = true
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckAt < 30L * 60L * 1000L) return
+        lastUpdateCheckAt = now
         updateExecutor.execute {
             try {
                 val manifestText = downloadText(OTA_MANIFEST_URL)
@@ -227,6 +232,7 @@ class MainActivity : Activity() {
                     showApp()
                 }
             } catch (error: Exception) {
+                lastUpdateCheckAt = 0L
                 android.util.Log.w("DailyTaskOTA", "Pembaruan otomatis dilewati; versi lokal tetap dipakai.", error)
                 File(otaRoot, "update.zip").delete()
                 File(otaRoot, "staging").deleteRecursively()
