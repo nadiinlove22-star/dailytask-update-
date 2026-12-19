@@ -3,6 +3,8 @@ package com.dailytask.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -14,25 +16,48 @@ import android.webkit.WebViewClient
 import android.view.View
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var offlineView: TextView
     private lateinit var assetLoader: WebViewAssetLoader
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val updatePrefs by lazy { getSharedPreferences("daily_task_ota", MODE_PRIVATE) }
+    private val otaRoot by lazy { File(filesDir, "web-ota") }
+    private val activeWebDir by lazy { File(otaRoot, "active") }
+    private val backupWebDir by lazy { File(otaRoot, "previous") }
+    @Volatile private var pendingUpdateVersion: String? = null
+    @Volatile private var rollbackInProgress = false
+    @Volatile private var updateCheckStarted = false
 
     companion object {
-        // The complete web app is packaged in the APK. This HTTPS-style local origin
-        // supports browser storage APIs without depending on GitHub Pages.
         private const val HOME_URL = "https://appassets.androidplatform.net/assets/www/index.html"
         private const val ASSET_HOST = "appassets.androidplatform.net"
+        private const val OTA_MANIFEST_URL =
+            "https://github.com/nadiinlove22-star/dailytask-update-/releases/download/ota-latest/ota-manifest.json"
+        private const val MAX_PACKAGE_BYTES = 50L * 1024L * 1024L
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val apkAssets = WebViewAssetLoader.AssetsPathHandler(this)
         assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/", WebViewAssetLoader.PathHandler { path ->
+                serveAppAsset(path, apkAssets)
+            })
             .build()
 
         webView = WebView(this)
@@ -77,14 +102,8 @@ class MainActivity : Activity() {
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val uri = request?.url ?: return null
+                if (uri.host == ASSET_HOST) return assetLoader.shouldInterceptRequest(uri)
 
-                // Serve app files from the APK using a secure local origin.
-                if (uri.host == ASSET_HOST) {
-                    return assetLoader.shouldInterceptRequest(uri)
-                }
-
-                // These two runtime libraries are bundled into the APK so the
-                // interface and Supabase client can initialize without a network.
                 return when {
                     uri.host == "cdn.tailwindcss.com" ->
                         WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/tailwindcss.js"))
@@ -108,14 +127,16 @@ class MainActivity : Activity() {
             }
 
             override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
+                view: WebView?, request: WebResourceRequest?, error: WebResourceError?
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    webView.visibility = View.GONE
-                    offlineView.visibility = View.VISIBLE
+                    if (pendingUpdateVersion != null && !rollbackInProgress) {
+                        rollbackToPreviousVersion()
+                    } else {
+                        webView.visibility = View.GONE
+                        offlineView.visibility = View.VISIBLE
+                    }
                 }
             }
 
@@ -123,10 +144,209 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 webView.visibility = View.VISIBLE
                 offlineView.visibility = View.GONE
+                pendingUpdateVersion?.let { version ->
+                    updatePrefs.edit().putString("active_version", version).apply()
+                    pendingUpdateVersion = null
+                    backupWebDir.deleteRecursively()
+                }
             }
         }
 
         if (savedInstanceState == null) showApp() else webView.restoreState(savedInstanceState)
+        checkForOtaUpdate()
+    }
+
+    private fun serveAppAsset(path: String, apkAssets: WebViewAssetLoader.AssetsPathHandler): WebResourceResponse? {
+        if (!path.startsWith("www/") || path.contains("..") || path.startsWith("/")) {
+            return apkAssets.handle(path)
+        }
+        val relative = path.removePrefix("www/")
+        val file = File(activeWebDir, relative)
+        if (!file.isFile) return apkAssets.handle(path)
+        val mime = when (file.extension.lowercase()) {
+            "html" -> "text/html"
+            "js" -> "application/javascript"
+            "css" -> "text/css"
+            "json", "webmanifest" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "ico" -> "image/x-icon"
+            else -> "application/octet-stream"
+        }
+        return try {
+            WebResourceResponse(mime, "UTF-8", FileInputStream(file))
+        } catch (_: Exception) {
+            apkAssets.handle(path)
+        }
+    }
+
+    private fun checkForOtaUpdate() {
+        if (updateCheckStarted) return
+        updateCheckStarted = true
+        updateExecutor.execute {
+            try {
+                val manifestText = downloadText(OTA_MANIFEST_URL)
+                val manifest = JSONObject(manifestText)
+                val version = manifest.getString("version")
+                val packageUrl = manifest.getString("package_url")
+                val expectedSha = manifest.getString("sha256").lowercase()
+                if (version.isBlank() || expectedSha.length != 64) return@execute
+                if (version == updatePrefs.getString("active_version", "bundled")) return@execute
+
+                val zipFile = File(otaRoot, "update.zip")
+                otaRoot.mkdirs()
+                downloadToFile(packageUrl, zipFile)
+                if (sha256(zipFile) != expectedSha) {
+                    zipFile.delete()
+                    return@execute
+                }
+
+                val staging = File(otaRoot, "staging")
+                staging.deleteRecursively()
+                staging.mkdirs()
+                extractWebPackage(zipFile, staging)
+                zipFile.delete()
+                validateWebPackage(staging)
+
+                backupWebDir.deleteRecursively()
+                if (activeWebDir.exists() && !activeWebDir.renameTo(backupWebDir)) {
+                    throw IllegalStateException("Tidak bisa menyiapkan cadangan versi lama.")
+                }
+                if (!staging.renameTo(activeWebDir)) {
+                    if (backupWebDir.exists()) backupWebDir.renameTo(activeWebDir)
+                    throw IllegalStateException("Tidak bisa mengaktifkan pembaruan.")
+                }
+                pendingUpdateVersion = version
+                mainHandler.post { showApp() }
+            } catch (error: Exception) {
+                android.util.Log.w("DailyTaskOTA", "Pembaruan otomatis dilewati; versi lokal tetap dipakai.", error)
+                File(otaRoot, "update.zip").delete()
+                File(otaRoot, "staging").deleteRecursively()
+            }
+        }
+    }
+
+    private fun downloadText(address: String): String {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 20000
+            instanceFollowRedirects = true
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("User-Agent", "DailyTask-Android-OTA")
+        }
+        return try {
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadToFile(address: String, destination: File) {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "DailyTask-Android-OTA")
+        }
+        try {
+            val length = connection.contentLengthLong
+            if (length > MAX_PACKAGE_BYTES) throw IllegalStateException("Paket pembaruan terlalu besar.")
+            connection.inputStream.use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_PACKAGE_BYTES) throw IllegalStateException("Paket pembaruan melewati batas ukuran.")
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractWebPackage(zipFile: File, destination: File) {
+        var totalBytes = 0L
+        var fileCount = 0
+        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name.removePrefix("./")
+                if (entry.isDirectory) {
+                    zip.closeEntry()
+                    continue
+                }
+                if (name.startsWith("/") || name.split("/").any { it == ".." } ||
+                    !(name == "index.html" || name == "manifest.json" || name == "sw.js" ||
+                      name.startsWith("js/") || name.startsWith("vendor/"))) {
+                    throw IllegalStateException("Isi paket pembaruan tidak valid.")
+                }
+                val target = File(destination, name)
+                if (!target.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
+                    throw IllegalStateException("Jalur paket pembaruan tidak aman.")
+                }
+                target.parentFile?.mkdirs()
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > MAX_PACKAGE_BYTES) throw IllegalStateException("Hasil ekstraksi terlalu besar.")
+                        output.write(buffer, 0, count)
+                    }
+                }
+                fileCount++
+                if (fileCount > 500) throw IllegalStateException("Terlalu banyak file pembaruan.")
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun validateWebPackage(directory: File) {
+        val required = listOf(
+            "index.html", "js/config.js", "js/storage.js", "js/offline.js",
+            "js/ui.js", "js/advanced.js", "js/tiktok-reports.js", "js/app.js",
+            "vendor/xlsx.full.min.js"
+        )
+        if (required.any { !File(directory, it).isFile || File(directory, it).length() == 0L }) {
+            throw IllegalStateException("Paket pembaruan tidak lengkap.")
+        }
+    }
+
+    private fun rollbackToPreviousVersion() {
+        if (rollbackInProgress) return
+        rollbackInProgress = true
+        pendingUpdateVersion = null
+        updatePrefs.edit().remove("active_version").apply()
+        activeWebDir.deleteRecursively()
+        if (backupWebDir.exists()) backupWebDir.renameTo(activeWebDir)
+        mainHandler.post {
+            webView.visibility = View.VISIBLE
+            offlineView.visibility = View.GONE
+            webView.loadUrl(HOME_URL)
+            rollbackInProgress = false
+        }
     }
 
     private fun showApp() {
@@ -147,6 +367,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        updateExecutor.shutdownNow()
         if (::webView.isInitialized) {
             webView.stopLoading()
             webView.destroy()
