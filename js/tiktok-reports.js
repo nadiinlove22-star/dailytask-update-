@@ -175,36 +175,63 @@
     const say=(msg,err=false)=>{if(status){status.textContent=msg;status.className='text-[11px] '+(err?'text-rose-400':'text-slate-400');}};
     if(button)button.disabled=true;
     try{
-      let headers=[],rawRows=[];
+      let headers=[],rawRows=[],sourceSheets=[];
       const ext=(file.name.split('.').pop()||'').toLowerCase();
       if(ext==='csv'){
         const text=await file.text();
-        const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
+        const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.length);
         const parseLine=line=>{const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===','&&!quoted){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;};
-        headers=parseLine(lines.shift()||'');rawRows=lines.map(line=>{const a=parseLine(line),o={};headers.forEach((h,i)=>o[h]=a[i]??'');return o;});
+        headers=parseLine(lines.shift()||'');
+        rawRows=lines.map(line=>{const a=parseLine(line),o={};headers.forEach((h,i)=>o[h]=a[i]??'');return o;});
+        sourceSheets=[{name:'CSV',headers:[...headers],rows:rawRows}];
       } else {
         await loadXlsx();
         const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:'array',cellDates:true});
-        const sheet=workbook.Sheets[workbook.SheetNames[0]];
-        if(!sheet)throw new Error('Sheet laporan kosong.');
-        rawRows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
-        headers=rawRows.length?Object.keys(rawRows[0]):[];
+        if(!workbook.SheetNames?.length)throw new Error('File Excel tidak memiliki sheet.');
+        for(const sheetName of workbook.SheetNames){
+          const sheet=workbook.Sheets[sheetName]; if(!sheet)continue;
+          const sheetRows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
+          if(!sheetRows.length)continue;
+          const sheetHeaders=[...new Set(sheetRows.flatMap(row=>Object.keys(row)))];
+          const range=sheet['!ref']?XLSX.utils.decode_range(sheet['!ref']):null;
+          if(range){
+            const headerRow=range.s.r;
+            for(let ri=0;ri<sheetRows.length;ri++){
+              const row=sheetRows[ri],excelRow=headerRow+1+ri;
+              for(let ci=range.s.c;ci<=range.e.c;ci++){
+                const headCell=sheet[XLSX.utils.encode_cell({r:headerRow,c:ci})];
+                const key=String(headCell?.v??'').trim(); if(!key)continue;
+                const cell=sheet[XLSX.utils.encode_cell({r:excelRow,c:ci})];
+                const target=cell?.l?.Target||cell?.l?.target;
+                if(target){
+                  if(row[key]===undefined||row[key]==='')row[key]=target;
+                  else if(String(row[key])!==String(target))row[key+' URL']=target;
+                }
+              }
+            }
+          }
+          const enrichedHeaders=[...new Set(sheetRows.flatMap(row=>Object.keys(row)))];
+          sourceSheets.push({name:sheetName,headers:enrichedHeaders,rows:sheetRows});
+          rawRows.push(...sheetRows.map(row=>({...row,__sourceSheet:sheetName})));
+          headers=[...new Set([...headers,...enrichedHeaders])];
+        }
       }
-      if(!rawRows.length)throw new Error('File tidak berisi baris data.');
+      if(!rawRows.length)throw new Error('File tidak berisi baris data pada sheet mana pun.');
       const headerNorm=headers.map(norm);
       const orderHeader=headerNorm.some(h=>aliases.orderId.some(a=>norm(a)===h));
       const productHeader=headerNorm.some(h=>aliases.product.some(a=>norm(a)===h));
-      if(!orderHeader||!productHeader)throw new Error('Kolom wajib Order ID dan Product Name tidak ditemukan. Pastikan file berasal dari ekspor pesanan TikTok Affiliate.');
+      if(!orderHeader||!productHeader)throw new Error('Kolom Order ID dan Product Name tidak ditemukan. Data dari semua sheet sudah diperiksa; pastikan file merupakan ekspor pesanan TikTok Affiliate.');
       const incoming=rawRows.map(normalizeRow).filter(r=>r.orderId||r.product);
+      if(!incoming.length)throw new Error('Tidak ditemukan baris pesanan yang dapat dibaca. Data sheet sumber tetap perlu diperiksa.');
       const old=currentReport();
       const map=new Map((old?.rows||[]).map(r=>[recordKey(r),r]));
       let added=0,updated=0;
       for(const r of incoming){const k=recordKey(r);if(map.has(k))updated++;else added++;map.set(k,r);}
       const rows=[...map.values()];
-      progressData[STORE_KEY]={version:1,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),headers,rows};
+      progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),headers,rows,sheets:sourceSheets};
       const saved=typeof saveData==='function'?await saveData():false;
       if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && saved!==true) say('Data terbaca, tetapi sinkronisasi cloud gagal. Periksa koneksi lalu coba impor/simpan lagi.',true);
-      else say(`Berhasil membaca ${number(incoming.length)} baris. ${number(added)} baru, ${number(updated)} diperbarui; ${number(rows.length)} baris tersimpan.`);
+      else say(`Berhasil membaca ${number(incoming.length)} baris pesanan dari ${number(sourceSheets.length)} sheet. ${number(added)} baru, ${number(updated)} diperbarui; semua kolom dan data sumber disimpan.`);
       render();
     }catch(err){say(err?.message||'File gagal dibaca.',true);}
     finally{if(button)button.disabled=false;if(event?.target)event.target.value='';}
