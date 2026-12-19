@@ -4,12 +4,12 @@ const CORE_ASSETS = [
   './index.html',
   './manifest.json',
   './js/config.js?v=20261103-04',
-  './js/storage.js?v=2026120607',
+  './js/storage.js?v=20261220-02',
   './js/offline.js?v=20261220-01',
-  './js/ui.js?v=2026120607',
-  './js/advanced.js?v=20261212-01',
+  './js/ui.js?v=20261220-02',
+  './js/advanced.js?v=20261220-02',
   './js/tiktok-reports.js?v=20261220-01',
-  './js/app.js?v=20261027-57'
+  './js/app.js?v=20261220-02'
 ];
 const OPTIONAL_ASSETS = [
   'https://cdn.tailwindcss.com',
