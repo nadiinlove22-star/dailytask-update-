@@ -216,7 +216,14 @@
     const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
     const csv=[headers.map(quote).join(','),...rows.map(r=>headers.map(h=>quote(r[h])).join(','))].join('\r\n');
     const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
-    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Laporan_TikTok_Affiliate.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+    const filename='Laporan_TikTok_Affiliate.csv';
+    if (window.DailyTaskNative && typeof window.DailyTaskNative.saveCsv === 'function') {
+      try {
+        const encoded=btoa(unescape(encodeURIComponent(csv)));
+        if (window.DailyTaskNative.saveCsv(encoded,filename)) return;
+      } catch (error) { console.warn('Ekspor native gagal, memakai unduhan browser.',error); }
+    }
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }
   async function clearReport(){if(!currentReport())return;if(!confirm('Hapus seluruh data laporan TikTok yang tersimpan?'))return;delete progressData[STORE_KEY];if(typeof saveData==='function')await saveData();render();}
   window.importTikTokReport=importFile;
