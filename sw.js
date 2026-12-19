@@ -8,7 +8,7 @@ const CORE_ASSETS = [
   './js/offline.js?v=20261220-01',
   './js/ui.js?v=2026120607',
   './js/advanced.js?v=20261212-01',
-  './js/tiktok-reports.js?v=20261220-01',\n  './vendor/xlsx.full.min.js',
+  './js/tiktok-reports.js?v=20261220-01',
   './js/app.js?v=20261027-57'
 ];
 const OPTIONAL_ASSETS = [
