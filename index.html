@@ -60,7 +60,7 @@
             transition: background-color .15s ease, border-color .15s ease, color .15s ease !important;
             -webkit-tap-highlight-color: transparent;
         }
-        #nav-tasks, #nav-notes, #nav-analysis, #nav-stats, #nav-settings {
+        #nav-tasks, #nav-notes, #nav-analysis, #nav-reports, #nav-stats, #nav-settings {
             border-radius: 9px !important;
             font-weight: 500 !important;
         }
@@ -285,6 +285,20 @@
             </div>
         </div>
 
+
+        <!-- TAB: LAPORAN TIKTOK -->
+        <div id="tab-reports" class="tab-page hidden flex flex-col gap-3">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-3 flex flex-col gap-2">
+                <div><h2 class="text-sm font-bold text-white">Laporan TikTok Affiliate</h2><p class="mt-1 text-[11px] text-slate-400">Impor file ekspor pesanan TikTok. Data pesanan, produk, konten, GMV, komisi, pajak, dan status dibaca otomatis.</p></div>
+                <label for="tiktok-report-file" class="text-xs font-semibold text-slate-300">Pilih file laporan (.xlsx, .xls, .csv)</label>
+                <input id="tiktok-report-file" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onchange="importTikTokReport(event)" class="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-xs file:text-white">
+                <p id="tiktok-report-import-status" class="text-[11px] text-slate-400" aria-live="polite">Belum ada file baru yang dipilih.</p>
+                <button id="tiktok-report-import-button" type="button" onclick="document.getElementById('tiktok-report-file').click()" class="w-full rounded-lg bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white">Pilih & Impor Laporan</button>
+                <p class="text-[10px] leading-relaxed text-slate-500">Impor ulang file yang sama tidak menggandakan baris identik. Data laporan disimpan bersama data akun dan ikut backup cloud.</p>
+            </div>
+            <div id="tiktok-report-content" class="flex flex-col gap-3"></div>
+        </div>
+
         <!-- TAB 4: JADWAL AFFILIATE 30 HARI -->
         <div id="tab-stats" class="tab-page hidden flex flex-col gap-2">
             <section class="rounded-xl border border-slate-800 bg-slate-900/80 p-2">
@@ -345,19 +359,22 @@
 
     <!-- Bottom Nav -->
     <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-slate-900/95 backdrop-blur border-t border-slate-800 flex justify-around py-1.5 z-20 text-[10px]">
-        <button type="button" onclick="switchTab('tasks')" id="nav-tasks" class="flex flex-col items-center justify-center text-emerald-400 font-medium w-1/5 py-1 transition">
+        <button type="button" onclick="switchTab('tasks')" id="nav-tasks" class="flex flex-col items-center justify-center text-emerald-400 font-medium w-1/6 py-1 transition">
             <span class="text-base leading-none mb-0.5">📋</span> Tugas
         </button>
-        <button type="button" onclick="switchTab('notes')" id="nav-notes" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/5 py-1 transition">
+        <button type="button" onclick="switchTab('notes')" id="nav-notes" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition">
             <span class="text-base leading-none mb-0.5">📝</span> Catatan
         </button>
-        <button type="button" onclick="switchTab('analysis')" id="nav-analysis" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/5 py-1 transition">
+        <button type="button" onclick="switchTab('analysis')" id="nav-analysis" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition">
             <span class="text-base leading-none mb-0.5">📈</span> Analisa
         </button>
-        <button type="button" onclick="switchTab('stats')" id="nav-stats" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/5 py-1 transition">
+        <button type="button" onclick="switchTab('reports')" id="nav-reports" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition">
+            <span class="text-base leading-none mb-0.5">📊</span> Laporan
+        </button>
+        <button type="button" onclick="switchTab('stats')" id="nav-stats" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition">
             <span class="text-base leading-none mb-0.5">🗓️</span> Jadwal
         </button>
-        <button type="button" onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/5 py-1 transition">
+        <button type="button" onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium w-1/6 py-1 transition">
             <span class="text-base leading-none mb-0.5">⚙️</span> Pengaturan
         </button>
     </nav>
@@ -473,6 +490,7 @@
 <script src="js/offline.js?v=20261220-01"></script>
 <script src="js/ui.js?v=2026120607"></script>
 <script src="js/advanced.js?v=20261212-01"></script>
+<script src="js/tiktok-reports.js?v=20261220-01"></script>
 <script src="js/app.js?v=20261027-57"></script>
 <script>
   // The Android APK contains the complete app shell and runtime libraries.
