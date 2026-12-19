@@ -37,7 +37,7 @@
   const isDone = (task, date = todayKey()) => Number(dayProgress(date)[task.id] || 0) >= Math.max(1, Number(task.target || 1));
   const allCompletionCount = () => {
     let count = 0;
-    for (const date of Object.keys(typeof progressData !== 'undefined' ? progressData : {})) {
+    for (const date of Object.keys(typeof progressData !== 'undefined' ? progressData : {})) {\n      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) continue;
       const p = progressData[date] || {};
       for (const task of (typeof tasks !== 'undefined' ? tasks : [])) {
         if (Number(p[task.id] || 0) >= Math.max(1, Number(task.target || 1))) count++;
