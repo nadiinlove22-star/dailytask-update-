@@ -34,7 +34,9 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Check offline JavaScript syntax
-        run: node --check js/offline.js && node --check sw.js
+        run: node --check js/offline.js && node --check sw.js && node --check tests/offline-layer.test.cjs
+      - name: Test offline persistence and sync behavior
+        run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
