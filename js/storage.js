@@ -87,7 +87,8 @@ async function loadDataFromSupabase(callback) {
     [
         ['Catatan', () => window.renderNotes && window.renderNotes()],
         ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
-        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()]
+        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()],
+        ['Laporan', () => window.renderTikTokReport && window.renderTikTokReport()]
     ].forEach(([label, render]) => {
         try { render(); } catch (err) { console.error('Gagal merender tab ' + label + ':', err); }
     });
@@ -99,7 +100,8 @@ async function loadDataFromSupabase(callback) {
     [
         ['Catatan', () => window.renderNotes && window.renderNotes()],
         ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
-        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()]
+        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()],
+        ['Laporan', () => window.renderTikTokReport && window.renderTikTokReport()]
     ].forEach(([label, render]) => {
         try { render(); } catch (err) { console.error('Gagal merender ulang tab ' + label + ':', err); }
     });
