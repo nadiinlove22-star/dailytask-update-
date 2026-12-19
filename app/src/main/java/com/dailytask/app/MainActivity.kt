@@ -197,7 +197,10 @@ class MainActivity : Activity() {
                 val version = manifest.getString("version")
                 val packageUrl = manifest.getString("package_url")
                 val expectedSha = manifest.getString("sha256").lowercase()
-                if (version.isBlank() || expectedSha.length != 64) return@execute
+                if (version.isBlank() || expectedSha.length != 64 ||
+                    !packageUrl.startsWith("https://github.com/nadiinlove22-star/dailytask-update-/releases/download/ota-latest/")) {
+                    return@execute
+                }
                 if (version == updatePrefs.getString("active_version", "bundled") ||
                     version == updatePrefs.getString("failed_version", null)) return@execute
 
@@ -229,6 +232,7 @@ class MainActivity : Activity() {
                     // earlier page-finished callback cannot mark the update prematurely.
                     webView.stopLoading()
                     pendingUpdateVersion = version
+                    webView.clearCache(true)
                     showApp()
                 }
             } catch (error: Exception) {
