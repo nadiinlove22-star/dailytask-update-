@@ -1066,6 +1066,9 @@ function switchTab(tabName) {
         targetTab.classList.remove('hidden');
     }
 
+    const reportImportFab = document.getElementById('tiktok-report-import-fab');
+    if (reportImportFab) reportImportFab.classList.toggle('hidden', tabName !== 'reports');
+
     // Ingat tab aktif agar tetap sama setelah refresh / tarik layar ke bawah.
     try { localStorage.setItem('dailyTaskActiveTab', tabName); } catch (err) {}
 
