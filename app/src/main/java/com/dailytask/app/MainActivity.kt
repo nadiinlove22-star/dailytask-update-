@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentValues
 import android.os.Bundle
+import android.net.Uri
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -15,6 +17,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.ValueCallback
 import android.provider.MediaStore
 import android.widget.Toast
 import android.view.View
@@ -34,6 +37,8 @@ import java.util.zip.ZipInputStream
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserRequestCode = 7301
     private lateinit var offlineView: TextView
     private lateinit var assetLoader: WebViewAssetLoader
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -101,7 +106,36 @@ class MainActivity : Activity() {
         }
 
         webView.addJavascriptInterface(ReportDownloadBridge(), "DailyTaskNative")
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.fileChooserCallback?.onReceiveValue(null)
+                this@MainActivity.fileChooserCallback = filePathCallback
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                        "text/csv",
+                        "application/vnd.ms-excel",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    ))
+                }
+                return try {
+                    startActivityForResult(
+                        Intent.createChooser(intent, "Pilih file laporan TikTok"),
+                        fileChooserRequestCode
+                    )
+                    true
+                } catch (error: Exception) {
+                    this@MainActivity.fileChooserCallback?.onReceiveValue(null)
+                    this@MainActivity.fileChooserCallback = null
+                    false
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(
                 view: WebView?,
@@ -413,6 +447,20 @@ class MainActivity : Activity() {
         offlineView.visibility = View.GONE
         webView.visibility = View.VISIBLE
         webView.loadUrl(HOME_URL)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == fileChooserRequestCode) {
+            val callback = fileChooserCallback ?: return
+            fileChooserCallback = null
+            val result = if (resultCode == RESULT_OK) {
+                val uri = data?.data
+                if (uri != null) arrayOf(uri) else null
+            } else null
+            callback.onReceiveValue(result)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
