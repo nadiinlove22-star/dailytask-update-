@@ -11,6 +11,7 @@
     orderId:['order id','orderid','id pesanan','nomor pesanan','order number'],
     product:['product name','product','nama produk','nama barang','item name'],
     productId:['product id','productid','id produk','product identifier'],
+    productUrl:['product url','product link','product detail url','product detail link','product name url','link produk','url produk','tautan produk','product url link'],
     sku:['sku id','sku','seller sku','model id','variation id'],
     contentId:['content id','video id','content identifier','id konten','id video'],
     orderType:['order type','type','jenis pesanan','tipe pesanan','traffic source'],
@@ -36,6 +37,13 @@
     return keys.find(k => wanted.some(a => a.length > 4 && (norm(k).includes(a) || a.includes(norm(k)))));
   };
   const val = (row, field) => { const k=findKey(row,aliases[field]||[]); return k ? row[k] : ''; };
+  const safeTikTokUrl = value => {
+    const raw=String(value??'').trim(); if(!raw)return '';
+    try {
+      const url=new URL(/^https?:\\/\\//i.test(raw)?raw:'https://'+raw);
+      return url.protocol==='https:' && (url.hostname==='tiktok.com'||url.hostname.endsWith('.tiktok.com')) ? url.href : '';
+    } catch (_) { return ''; }
+  };
   const numeric = v => {
     if (typeof v === 'number') return v;
     const s=String(v ?? '').replace(/[^0-9,.-]/g,'').replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.');
@@ -48,6 +56,7 @@
       orderId:String(get('orderId')||'').trim(),
       product:String(get('product')||'Produk tidak diketahui').trim(),
       productId:String(get('productId')||'').trim(),
+      productUrl:safeTikTokUrl(get('productUrl')),
       sku:String(get('sku')||'').trim(),
       contentId:String(get('contentId')||'').trim(),
       orderType:String(get('orderType')||'Tidak diketahui').trim(),
@@ -110,7 +119,8 @@
     for(const r of rows){
       const matched=matchNoteName(r.product,notes), displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
-      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0};
+      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,productUrl:''};
+      if(!p.productUrl && r.productUrl)p.productUrl=r.productUrl;
       if(r.orderId)p.orders.add(r.orderId);
       p.units+=r.quantity;
       if(statusGroup(r.status)==='paid')p.earnings+=r.finalEarnings||r.actualCommission;
@@ -152,7 +162,7 @@
         <div class="divide-y divide-slate-800">
           ${productRows.slice(0,50).map((p,i)=>`<div class="flex items-center gap-2 py-2">
             <span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span>
-            <div class="min-w-0 flex-1"><p class="break-words text-[11px] font-medium text-slate-100">${esc(p.name)}</p><p class="mt-0.5 text-[9px] text-slate-500">${number(p.orders.size)} order · ${number(p.units)} unit${p.matched?' · Catatan':''}</p></div>
+            <div class="min-w-0 flex-1"><p class="break-words text-[11px] font-medium ${p.productUrl?'text-sky-300':''}">${p.productUrl?`<a href="${esc(p.productUrl)}" title="Buka produk di TikTok">${esc(p.name)} ↗</a>`:esc(p.name)}</p><p class="mt-0.5 text-[9px] text-slate-500">${number(p.orders.size)} order · ${number(p.units)} unit${p.matched?' · Catatan':''}</p></div>
             <span class="shrink-0 text-right text-[10px] font-semibold text-emerald-300">${money(p.earnings)}</span>
           </div>`).join('')}
         </div>
