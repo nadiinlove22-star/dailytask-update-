@@ -10,11 +10,22 @@ const CORE_ASSETS = [
   './js/advanced.js?v=20261212-01',
   './js/app.js?v=20261027-57'
 ];
+const OPTIONAL_ASSETS = [
+  'https://cdn.tailwindcss.com',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(CORE_ASSETS);
+    // Pre-cache runtime libraries during the first online installation so the next
+    // launch can still render the app and read the persisted Supabase session offline.
+    await Promise.allSettled(OPTIONAL_ASSETS.map(async asset => {
+      const request = new Request(asset, { mode: 'cors', cache: 'reload' });
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone());
+    }));
     await self.skipWaiting();
   })());
 });
