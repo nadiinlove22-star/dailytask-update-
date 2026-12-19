@@ -297,7 +297,7 @@
                 <div class="relative mt-3 flex items-center gap-2 border-t border-white/10 pt-3 text-[10px] text-emerald-100/80"><span class="h-1.5 w-1.5 rounded-full bg-emerald-300"></span>Sinkron dari file ekspor · tanpa input manual</div>
             </section>
             <p id="tiktok-report-import-status" class="rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-[10px] text-slate-400" aria-live="polite">Belum ada file baru yang dipilih.</p>
-            <input id="tiktok-report-file" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onchange="importTikTokReport(event)" aria-label="Pilih file ekspor TikTok" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0">
+            
             <button id="tiktok-report-import-button" type="button" onclick="openTikTokReportPicker()" class="hidden" aria-hidden="true" tabindex="-1">Impor</button>
             <div id="tiktok-report-content" class="flex flex-col gap-3"></div>
         </div>
@@ -383,9 +383,10 @@
         </button>
     </nav>
 
-    <button id="tiktok-report-import-fab" type="button" onclick="document.getElementById('tiktok-report-file').click()" class="hidden fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-xl shadow-emerald-950/50 transition active:scale-95" aria-label="Impor laporan TikTok">
+    <label id="tiktok-report-import-fab" for="tiktok-report-file" class="hidden fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-xl shadow-emerald-950/50 transition active:scale-95" aria-label="Impor laporan TikTok">
         <span class="text-base leading-none">＋</span><span>Impor laporan</span>
-    </button>
+        <input id="tiktok-report-file" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onchange="importTikTokReport(event)" aria-label="Pilih file ekspor TikTok" class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+    </label>
 
     <!-- Modal Login / Sign Up -->
     <div id="login-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
