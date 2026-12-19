@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-task-shell-v3';
+const CACHE_NAME = 'daily-task-shell-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,12 +7,12 @@ const CORE_ASSETS = [
   './js/storage.js?v=2026120607',
   './js/offline.js?v=20261220-01',
   './js/ui.js?v=2026120607',
-  './js/advanced.js?v=20261212-01',
+  './js/advanced.js?v=20261212-01',\n  './js/tiktok-reports.js?v=20261220-01',\n  './vendor/xlsx.full.min.js',
   './js/app.js?v=20261027-57'
 ];
 const OPTIONAL_ASSETS = [
   'https://cdn.tailwindcss.com',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',\n  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 ];
 
 self.addEventListener('install', event => {
