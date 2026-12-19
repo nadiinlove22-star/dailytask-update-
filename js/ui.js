@@ -1049,7 +1049,7 @@ function showTabRenderError(tabName, error, hostId) {
 
 function switchTab(tabName) {
 
-    if (!['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(tabName)) tabName = 'tasks';
+    if (!['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(tabName)) tabName = 'tasks';
 
     if (!currentUser && tabName !== 'settings') {
         openLoginModal();
@@ -1069,7 +1069,7 @@ function switchTab(tabName) {
     // Ingat tab aktif agar tetap sama setelah refresh / tarik layar ke bawah.
     try { localStorage.setItem('dailyTaskActiveTab', tabName); } catch (err) {}
 
-    ['tasks', 'notes', 'analysis', 'stats', 'settings'].forEach(n => {
+    ['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].forEach(n => {
 
         const btn = document.getElementById(`nav-${n}`);
 
@@ -1098,6 +1098,13 @@ function switchTab(tabName) {
             if (typeof window.renderAnalysisTab === 'function') window.renderAnalysisTab();
             else throw new Error('Fungsi renderAnalysisTab tidak termuat');
         } catch (err) { showTabRenderError('Analisa', err, 'analysis-products-list'); }
+    }
+
+    if (tabName === 'reports') {
+        try {
+            if (typeof window.renderTikTokReport === 'function') window.renderTikTokReport();
+            else throw new Error('Fungsi laporan TikTok tidak termuat');
+        } catch (err) { showTabRenderError('Laporan TikTok', err, 'tiktok-report-content'); }
     }
 
     if (tabName === 'stats') {
