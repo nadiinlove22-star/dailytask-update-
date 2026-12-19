@@ -7,6 +7,9 @@ on:
       - android-wrapper
     paths:
       - "app/**"
+      - "js/**"
+      - "sw.js"
+      - "index.html"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build-android-apk.yml"
@@ -29,6 +32,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Check offline JavaScript syntax
+        run: node --check js/offline.js && node --check sw.js
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
