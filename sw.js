@@ -61,7 +61,8 @@ self.addEventListener('fetch', event => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request, { ignoreSearch: isAppOrigin });
     if (cached) {
-      event.waitUntil(fetch(request).then(response => cacheResponse(request, response)).catch(() => {}));
+      // Best-effort refresh; cached content is returned immediately for offline startup.
+      fetch(request).then(response => cacheResponse(request, response)).catch(() => {});
       return cached;
     }
 
