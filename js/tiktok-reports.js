@@ -275,6 +275,25 @@
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }
   async function clearReport(){if(!currentReport())return;if(!confirm('Hapus seluruh data laporan TikTok yang tersimpan?'))return;delete progressData[STORE_KEY];if(typeof saveData==='function')await saveData();render();}
+  function openFilePicker() {
+    const input=$('tiktok-report-file');
+    if(!input) {
+      const status=$('tiktok-report-import-status');
+      if(status) status.textContent='Pemilih file tidak tersedia. Tutup lalu buka kembali aplikasi.';
+      return;
+    }
+    try {
+      if(typeof input.showPicker==='function') input.showPicker();
+      else input.click();
+    } catch(error) {
+      try { input.click(); }
+      catch(_) {
+        const status=$('tiktok-report-import-status');
+        if(status) status.textContent='Pemilih file belum dapat dibuka. Perbarui aplikasi Android ke versi terbaru lalu coba lagi.';
+      }
+    }
+  }
+  window.openTikTokReportPicker=openFilePicker;
   window.importTikTokReport=importFile;
   window.exportTikTokReportCsv=exportCsv;
   window.clearTikTokReport=clearReport;
