@@ -74,7 +74,10 @@
   function currentReport() {
     if (typeof progressData === 'undefined' || !progressData || typeof progressData !== 'object') return null;
     const data=progressData[STORE_KEY];
-    return data && Array.isArray(data.rows) ? data : null;
+    if(!data || !Array.isArray(data.rows)) return null;
+    // Backfill product links from preserved source rows for reports imported before this update.
+    data.rows.forEach(row=>{if(!row.productUrl && row.raw) row.productUrl=safeTikTokUrl(val(row.raw,'productUrl'));});
+    return data;
   }
   function statusGroup(status) {
     const s=norm(status);
