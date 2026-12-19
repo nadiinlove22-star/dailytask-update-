@@ -377,10 +377,10 @@
         </button>
     </nav>
 
-    <label id="tiktok-report-import-fab" for="tiktok-report-file" class="hidden fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-xl shadow-emerald-950/50 transition active:scale-95" aria-label="Impor laporan TikTok">
+    <button id="tiktok-report-import-fab" type="button" onclick="openTikTokReportPicker()" class="hidden fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 shadow-xl shadow-emerald-950/50 transition active:scale-95" aria-label="Impor laporan TikTok">
         <span class="text-base leading-none">＋</span><span>Impor laporan</span>
-        <input id="tiktok-report-file" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onchange="importTikTokReport(event)" aria-label="Pilih file ekspor TikTok" class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
-    </label>
+    </button>
+    <input id="tiktok-report-file" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" onchange="importTikTokReport(event)" aria-label="Pilih file ekspor TikTok" tabindex="-1" style="position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;">
 
     <!-- Modal Login / Sign Up -->
     <div id="login-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
@@ -493,7 +493,7 @@
 <script src="js/offline.js?v=20261220-01"></script>
 <script src="js/ui.js?v=20261220-02"></script>
 <script src="js/advanced.js?v=20261220-02"></script>
-<script src="js/tiktok-reports.js?v=20261220-05"></script>
+<script src="js/tiktok-reports.js?v=20261220-06"></script>
 <script src="js/app.js?v=20261220-02"></script>
 <script>
   // The Android APK contains the complete app shell and runtime libraries.
