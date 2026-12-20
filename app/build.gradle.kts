@@ -17,8 +17,8 @@ android {
         applicationId = "com.dailytask.app.final"
         minSdk = 23
         targetSdk = 35
-        versionCode = 10
-        versionName = "2.0.2"
+        versionCode = 11
+        versionName = "2.0.3"
     }
 
     signingConfigs {
