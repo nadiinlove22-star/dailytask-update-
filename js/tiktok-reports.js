@@ -55,7 +55,7 @@
     const existing=safeTikTokUrl(raw); if(existing)return existing;
     // TikTok export Content ID is the numeric post ID; use TikTok's share route
     // so a creator username is not required in the exported row.
-    return /^\\d{10,25}$/.test(raw) ? 'https://www.tiktok.com/share/video/'+raw : '';
+    return /^\d{10,25}$/.test(raw) ? 'https://www.tiktok.com/share/video/'+raw : '';
   };
   const safeTikTokUrl = value => {
     const raw=String(value??'').trim(); if(!raw)return '';
