@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-task-shell-v7';
+const CACHE_NAME = 'daily-task-shell-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,13 +9,12 @@ const CORE_ASSETS = [
   './js/ui.js?v=20261220-02',
   './js/advanced.js?v=20261220-36',
   './js/tiktok-reports.js?v=20261220-36',
-  './js/gallery.js?v=20261220-01',
   './js/performance.js?v=20261220-01',
   './js/app.js?v=20261220-03'
 ];
 const OPTIONAL_ASSETS = [
   'https://cdn.tailwindcss.com',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1',
   'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
 ];
 
