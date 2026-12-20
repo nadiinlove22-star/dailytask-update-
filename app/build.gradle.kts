@@ -12,11 +12,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.dailytask.app"
+        applicationId = "com.dailytask.app.final"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "2.0.0"
     }
 
     compileOptions {
