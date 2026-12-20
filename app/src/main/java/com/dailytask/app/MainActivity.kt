@@ -127,16 +127,27 @@ class MainActivity : Activity() {
             ): Boolean {
                 this@MainActivity.fileChooserCallback?.onReceiveValue(null)
                 this@MainActivity.fileChooserCallback = filePathCallback
-                val mimeTypes = arrayOf(
-                    "text/csv",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                )
+                // Respect the HTML input's accept filter. Previously this chooser
+                // forced Excel/CSV MIME types, which made image files appear disabled.
+                val acceptedTypes = (fileChooserParams?.acceptTypes ?: emptyArray())
+                    .map { it.trim().lowercase() }
+                    .filter { it.contains("/") && !it.startsWith("application/octet-stream") }
+                    .distinct()
+                    .toTypedArray()
+                val chooserMime = when {
+                    acceptedTypes.isEmpty() -> "*/*"
+                    acceptedTypes.size == 1 && acceptedTypes[0].endsWith("/*") -> acceptedTypes[0]
+                    else -> "*/*"
+                }
+                val allowMultiple = fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
                 return try {
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                        type = chooserMime
+                        if (chooserMime == "*/*" && acceptedTypes.isNotEmpty()) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, acceptedTypes)
+                        }
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivityForResult(intent, fileChooserRequestCode)
@@ -145,12 +156,15 @@ class MainActivity : Activity() {
                     try {
                         val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
-                            putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes)
+                            type = chooserMime
+                            if (chooserMime == "*/*" && acceptedTypes.isNotEmpty()) {
+                                putExtra(Intent.EXTRA_MIME_TYPES, acceptedTypes)
+                            }
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, allowMultiple)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         startActivityForResult(
-                            Intent.createChooser(fallback, "Pilih file laporan TikTok"),
+                            Intent.createChooser(fallback, "Pilih file"),
                             fileChooserRequestCode
                         )
                         true
