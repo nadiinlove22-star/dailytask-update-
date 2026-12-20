@@ -16,10 +16,12 @@ async function initApp() {
                     updateUserInfo();
                     renderDaysBar();
                     changeDay(selectedDay);
+                    // Jangan pulihkan tab Laporan otomatis: laporan besar dapat membebani WebView
+                    // saat startup. Pengguna tetap bisa membukanya manual setelah aplikasi stabil.
                     let savedTab = 'tasks';
                     try {
                         const candidate = localStorage.getItem('dailyTaskActiveTab');
-                        if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) savedTab = candidate;
+                        if (['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(candidate)) savedTab = candidate;
                     } catch (err) {}
                     switchTab(savedTab);
                 });
