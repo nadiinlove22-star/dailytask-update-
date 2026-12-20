@@ -120,6 +120,18 @@
     data.rows.forEach(row=>{if(!row.productUrl && row.raw) row.productUrl=safeTikTokUrl(val(row.raw,'productUrl'));});
     return data;
   }
+  // Ringkasan penjualan per Catatan; tidak mengaitkan pesanan ke variasi caption tertentu.
+  window.getTikTokReportPerformanceForNote = function(noteId) {
+    const report=currentReport(), notes=Array.isArray(progressData?.__notes)?progressData.__notes:[];
+    const note=notes.find(n=>String(n.id)===String(noteId)); if(!report||!note)return null;
+    const mapping=progressData.__tiktokReportAiMatches?.mapping||{};
+    const rows=(report.rows||[]).filter(row=>String(mapping[String(row.product||'')]||'')===String(noteId)||norm(row.product)===norm(note.name));
+    const orders=new Set(rows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
+    const units=rows.reduce((n,r)=>n+(Number(r.quantity)||0),0), gmv=rows.reduce((n,r)=>n+(Number(r.gmv)||0),0);
+    const earnings=rows.reduce((n,r)=>n+(Number(r.finalEarnings)||Number(r.actualCommission)||Number(r.estimatedCommission)||0),0);
+    const statuses={paid:0,processing:0,waiting:0,excluded:0,other:0}; rows.forEach(r=>statuses[statusGroup(r.status)]++);
+    return {period:'seluruh periode laporan yang diimpor',totals:{rows:rows.length,uniqueOrders:orders.size,units,gmv,earnings},statuses,products:rows.length?[{name:note.name,orders:orders.size,units,gmv,earnings}]:[]};
+  };
   function statusGroup(status) {
     const s=norm(status);
     if (/paid|settled|complete|completed|dibayar|selesai|berhasil/.test(s)) return 'paid';
