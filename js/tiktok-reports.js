@@ -267,7 +267,7 @@
       const aiMatched=aiNoteId?notes.find(n=>String(n.id)===String(aiNoteId)):null;
       const matched=aiMatched||matchNoteName(r.product,notes),displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
-      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,gmv:0,earnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:'',productId:''};
+      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,gmv:0,earnings:0,paidEarnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:'',productId:''};
       if(!p.productUrl&&(r.productUrl||r.productId))p.productUrl=r.productUrl||productTikTokUrl(r.productId);
       if(!p.productId&&r.productId)p.productId=r.productId;
       if(r.orderId)p.orders.add(r.orderId);
@@ -280,10 +280,11 @@
       p.tax+=r.tax;
       p.finalEarnings+=r.finalEarnings;
       p.earnings+=r.finalEarnings||r.actualCommission||r.estimatedCommission;
+      if(statusGroup(r.status)==='paid')p.paidEarnings+=r.finalEarnings||r.actualCommission||r.estimatedCommission;
       products.set(key,p);
     }
     const productRows=[...products.values()].sort((a,b)=>b.earnings-a.earnings);
-    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.earnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
+    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.paidEarnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
     const aiFingerprint=JSON.stringify(aiInput);
     const aiCache=progressData?.__tiktokReportAiAnalysis;
     const aiReady=aiCache?.fingerprint===aiFingerprint;
@@ -292,6 +293,7 @@
       if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){alert('Layanan AI belum terhubung.');return;}
       reportAiBusy=true;render();
       try{const result=await supabaseClient.functions.invoke('analyze-tiktok-report',{body:aiInput});const data=result?.data;if(result?.error||!data?.ok||!data?.analysis)throw new Error(data?.detail||data?.error||result?.error?.message||'Analisis AI tidak berhasil.');
+        delete window.__tiktokReportAiError;
         progressData.__tiktokReportAiAnalysis={fingerprint:aiFingerprint,analysis:data.analysis,model:data.model||'Gemini',generatedAt:data.generatedAt||new Date().toISOString()};
         if(typeof saveData==='function')await saveData();
       }catch(error){console.warn('Analisa laporan Gemini gagal:',error);window.__tiktokReportAiError=String(error?.message||error).slice(0,220);}
