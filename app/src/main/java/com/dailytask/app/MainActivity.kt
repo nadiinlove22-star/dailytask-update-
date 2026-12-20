@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     @Volatile private var pendingUpdateVersion: String? = null
     @Volatile private var rollbackInProgress = false
     @Volatile private var lastUpdateCheckAt = 0L
+    @Volatile private var startupTasksQueued = false
 
     companion object {
         private const val HOME_URL = "https://appassets.androidplatform.net/assets/www/index.html"
@@ -69,10 +70,12 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        initializeAppStorage()
-        // Copy bundled static UI assets off the main thread. APK assets remain
-        // an immediate fallback while the versioned local cache is prepared.
-        updateExecutor.execute { syncBundledResources() }
+        // Storage/cache are optional accelerators. If external app storage fails,
+        // fall back to internal app storage and keep APK assets usable.
+        runCatching { initializeAppStorage() }.onFailure { error ->
+            android.util.Log.e("DailyTaskStorage", "Inisialisasi penyimpanan gagal; memakai penyimpanan internal.", error)
+            initializeInternalStorageFallback()
+        }
 
         val apkAssets = WebViewAssetLoader.AssetsPathHandler(this)
         assetLoader = WebViewAssetLoader.Builder()
@@ -86,11 +89,7 @@ class MainActivity : Activity() {
         // eviction on lower-memory Android devices.
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(16, 20, 18))
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             overScrollMode = View.OVER_SCROLL_NEVER
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-            }
         }
         offlineView = TextView(this).apply {
             text = "Daily Task\n\nAplikasi lokal tidak dapat dibuka. Tutup lalu buka kembali aplikasi."
@@ -243,6 +242,13 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 webView.visibility = View.VISIBLE
                 offlineView.visibility = View.GONE
+                // Start optional cache/OTA work only after the first page renders.
+                if (!startupTasksQueued) {
+                    startupTasksQueued = true
+                    updateExecutor.execute { runCatching { syncBundledResources() }
+                        .onFailure { error -> android.util.Log.w("DailyTaskStorage", "Cache resource dilewati.", error) } }
+                    mainHandler.postDelayed({ checkForOtaUpdate() }, 12000L)
+                }
                 pendingUpdateVersion?.let { version ->
                     updatePrefs.edit().putString("active_version", version).remove("failed_version").apply()
                     pendingUpdateVersion = null
@@ -260,7 +266,6 @@ class MainActivity : Activity() {
             webView.onResume()
             webView.resumeTimers()
         }
-        checkForOtaUpdate()
     }
 
     override fun onPause() {
@@ -350,6 +355,18 @@ class MainActivity : Activity() {
             "DailyTaskStorage",
             "Penyimpanan privat siap: root=${appStorageRoot.absolutePath}, cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}"
         )
+    }
+
+    private fun initializeInternalStorageFallback() {
+        val root = File(filesDir, "daily-task")
+        appStorageRoot = root
+        appCacheDir = File(root, "cache")
+        appBackupDir = File(root, "backup")
+        appResourceDir = File(root, "resources")
+        listOf(root, appCacheDir, appBackupDir, File(root, "web-ota"), appResourceDir).forEach { dir ->
+            if (!dir.exists()) dir.mkdirs()
+        }
+        android.util.Log.w("DailyTaskStorage", "Fallback penyimpanan internal: ${root.absolutePath}")
     }
 
     private fun syncBundledResources() {
