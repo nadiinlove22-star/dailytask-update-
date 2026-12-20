@@ -634,5 +634,5 @@
   window.exportTikTokReportCsv=exportCsv;
   window.clearTikTokReport=clearReport;
   window.renderTikTokReport=render;
-  document.addEventListener('DOMContentLoaded',render);
+  // Render hanya saat tab Laporan dibuka; jangan membangun DOM laporan besar saat startup.
 })();
