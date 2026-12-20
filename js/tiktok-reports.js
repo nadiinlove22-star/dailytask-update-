@@ -306,6 +306,24 @@
       products.set(key,p);
     }
     const productRows=[...products.values()].sort((a,b)=>b.earnings-a.earnings);
+    // Ranking video dihitung langsung dari Content ID pada setiap baris pesanan.
+    // Pesanan unik dihitung dengan Set agar beberapa SKU/baris order tidak menggandakan jumlah order.
+    const videoStats=new Map();
+    for(const r of rows){
+      if(!r.contentId)continue;
+      const id=String(r.contentId).trim();if(!id)continue;
+      const item=videoStats.get(id)||{id,url:contentTikTokUrl(id),orders:new Set(),products:new Set(),units:0,gmv:0,earnings:0,paidEarnings:0,rows:0};
+      if(r.orderId)item.orders.add(r.orderId);
+      if(r.product)item.products.add(r.product);
+      item.units+=r.quantity;item.gmv+=r.gmv;item.rows++;
+      const commission=r.finalEarnings||r.actualCommission||r.estimatedCommission;
+      item.earnings+=commission;
+      if(statusGroup(r.status)==='paid')item.paidEarnings+=commission;
+      videoStats.set(id,item);
+    }
+    const videoRows=[...videoStats.values()].sort((a,b)=>b.orders.size-a.orders.size||b.paidEarnings-a.paidEarnings||b.units-a.units);
+    const rowsWithContent=rows.filter(r=>String(r.contentId||'').trim()).length;
+    const rowsWithoutContent=rows.length-rowsWithContent;
     const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.paidEarnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
     const aiFingerprint=JSON.stringify(aiInput);
     const aiCache=progressData?.__tiktokReportAiAnalysis;
@@ -345,6 +363,11 @@
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
         <div class="mb-1.5 flex items-center justify-between gap-2"><div><p class="text-xs font-semibold text-white">Produk & link konten</p><p id="tiktok-report-ai-match-status" class="mt-0.5 text-[9px] text-slate-500">${aiMatchCache?.fingerprint===matchFingerprint?'Pencocokan Gemini tersimpan':'Nama produk akan dicocokkan dengan Catatan'}</p></div><div class="flex items-center gap-2"><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span><button type="button" onclick="matchTikTokReportProducts()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] text-sky-300">Cocokkan AI</button></div></div>
         <input type="search" aria-label="Cari produk laporan" placeholder="Cari nama produk…" oninput="filterTikTokReportProducts(this.value)" class="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[10px] text-white"><div class="divide-y divide-slate-800">${productRows.map((p,i)=>`<div data-report-product="${esc(norm(p.name))}" class="flex items-center gap-1.5 py-1.5"><span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span><div class="min-w-0 flex-1"><p class="break-words text-[10px] font-semibold ${p.productUrl?'text-sky-300':''}">${p.productUrl?`<button type="button" data-tiktok-open="${esc(p.productUrl)}" title="Buka produk di aplikasi TikTok" class="text-left">${esc(p.name)} ↗</button><button type="button" data-tiktok-browser="${esc(p.productUrl)}" class="ml-1 text-[9px] text-slate-500 underline" title="Buka produk lewat browser">Web</button>`:esc(p.name)}</p><p class="mt-0.5 text-[8px] text-slate-500">${number(p.units)} terjual · ${number(p.orders.size)} pesanan · ${number(p.videos.size)} video${p.matched?' · Catatan':''}${financialFields.map(([field,label])=>' · '+label+': '+money(p[field])).join('')}</p><div class="mt-1 flex flex-wrap gap-1">${[...p.videos.entries()].map(([id,url],vi)=>`<button type="button" data-tiktok-open="${esc(url)}" class="rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-sky-300">Video ${vi+1} ↗</button><button type="button" data-tiktok-browser="${esc(url)}" class="rounded border border-slate-700 px-1.5 py-0.5 text-[8px] text-slate-400">Web</button>`).join('')}</div></div><span class="shrink-0 text-right text-[9px] font-semibold text-emerald-300">${money(p.earnings)}</span></div>`).join('')}</div>
+      </section>
+      <section class="rounded-xl border border-sky-900/50 bg-slate-900/60 p-2">
+        <div class="mb-1.5 flex items-center justify-between gap-2"><div><p class="text-[11px] font-semibold text-white">Performa per video</p><p class="text-[9px] text-slate-500">Diurutkan dari jumlah pesanan unik, lalu komisi selesai.</p></div><span class="text-[9px] text-sky-300">${number(videoRows.length)} video</span></div>
+        ${videoRows.length?'<div class="divide-y divide-slate-800">'+videoRows.map((v,i)=>'<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">'+(i+1)+'.</span><div class="min-w-0 flex-1"><p class="truncate text-[10px] font-semibold text-sky-300">Content ID '+esc(v.id)+'</p><p class="text-[9px] text-slate-400">'+number(v.orders.size)+' pesanan · '+number(v.units)+' unit · '+number(v.products.size)+' produk</p><p class="text-[9px] text-slate-500">'+(v.products.size?[...v.products].slice(0,2).map(esc).join(' · '):'Nama produk tidak tersedia')+'</p></div><div class="shrink-0 text-right">'+(v.url?'<button type="button" data-tiktok-open="'+esc(v.url)+'" class="mb-1 rounded bg-sky-500/10 px-2 py-1 text-[9px] font-semibold text-sky-300">Buka video ↗</button>':'')+'<p class="text-[10px] font-semibold text-emerald-300">'+money(v.paidEarnings)+'</p><p class="text-[8px] text-slate-500">komisi selesai</p></div></div>').join('')+'</div>':'<p class="rounded-lg border border-dashed border-slate-700 p-2 text-[10px] text-slate-400">Belum ada Content ID pada periode ini.</p>'}
+        <p class="mt-1 text-[8px] text-slate-500">${number(rowsWithContent)} dari ${number(rows.length)} baris memiliki Content ID · ${number(rowsWithoutContent)} tanpa Content ID. Ranking ini mengukur pesanan/komisi dari ekspor, bukan views atau conversion rate.</p>
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
         <div class="mb-1.5 flex items-center justify-between"><p class="text-[11px] font-semibold text-white">Status pesanan</p><span class="text-[10px] text-slate-500">${number(rows.length)} data</span></div>
