@@ -2118,30 +2118,59 @@
   window.addNote = addNote;
   window.renderNotes = renderNotes;
 
+  function runInitStep(label, callback) {
+    try {
+      return callback();
+    } catch (error) {
+      console.error('[DailyTaskInit] ' + label + ' gagal; inisialisasi lain tetap dilanjutkan.', error);
+      return null;
+    }
+  }
+
   function init() {
     if (initialized) return;
     initialized = true;
-    // The old productivity dashboard is intentionally disabled; Analitik is now the Affiliate upload planner.
-    addTaskFields('new');
-    addTaskFields('edit');
-    enhanceSaveFunctions();
-    renderAnalysisTab();
-    renderAffiliateSchedule();
+    // Initialize each independent view defensively: one optional tab must not stop
+    // the rest of the app from becoming usable.
+    runInitStep('form tugas', () => {
+      addTaskFields('new');
+      addTaskFields('edit');
+      enhanceSaveFunctions();
+    });
+    runInitStep('tab analisa', renderAnalysisTab);
+    runInitStep('tab jadwal', renderAffiliateSchedule);
+
     const scheduleDate = $('affiliate-schedule-date');
-    if (scheduleDate) scheduleDate.addEventListener('change', renderAffiliateSchedule);
-    ensureAiAssistant();
-    ensureReminderSettings();
-    renderDashboard();
-    decorateTaskList();
-    // Refresh stats after existing UI actions re-render task DOM.
+    if (scheduleDate) {
+      scheduleDate.addEventListener('change', () => {
+        runInitStep('refresh jadwal', renderAffiliateSchedule);
+      });
+    }
+
+    runInitStep('dashboard', renderDashboard);
+    runInitStep('daftar tugas', decorateTaskList);
+
+    // Refresh task decorations after task DOM changes without allowing a single
+    // malformed task row to throw repeatedly from the observer callback.
     const list = $('todo-list');
-    if (list && 'MutationObserver' in window) new MutationObserver(decorateTaskList).observe(list, { childList: true, subtree: true });
-    checkReminders();
-    setInterval(checkReminders, 15000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
-    window.addEventListener('focus', checkReminders);
+    if (list && 'MutationObserver' in window) {
+      new MutationObserver(() => runInitStep('dekorasi daftar tugas', decorateTaskList))
+        .observe(list, { childList: true, subtree: true });
+    }
+
+    // Older reminder/AI bootstrap hooks were removed from this bundle. Do not
+    // call missing globals during startup; optional features must be feature-detected.
+    if (typeof window.checkReminders === 'function') {
+      runInitStep('pengingat', window.checkReminders);
+      setInterval(() => runInitStep('pengingat berkala', window.checkReminders), 15000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) runInitStep('pengingat saat aplikasi aktif', window.checkReminders);
+      });
+      window.addEventListener('focus', () => runInitStep('pengingat saat fokus', window.checkReminders));
+    }
+
     // Keep dashboard XP derived from progress, so cloud restores don't duplicate reward points.
-    setInterval(renderDashboard, 30000);
+    setInterval(() => runInitStep('refresh dashboard', renderDashboard), 30000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
