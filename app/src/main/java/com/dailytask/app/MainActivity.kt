@@ -44,9 +44,15 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val updatePrefs by lazy { getSharedPreferences("daily_task_ota", MODE_PRIVATE) }
+    // App-owned storage stays inside Android/data/<package>/files and needs no
+    // broad storage permission. User data remains in IndexedDB/Supabase.
+    private val appStorageRoot by lazy { File(filesDir, "daily-task") }
+    private val appCacheDir by lazy { File(appStorageRoot, "cache") }
+    private val appBackupDir by lazy { File(appStorageRoot, "backup") }
+    private val appGalleryDir by lazy { File(appStorageRoot, "gallery") }
     private val otaRoot by lazy { File(filesDir, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
-    private val backupWebDir by lazy { File(otaRoot, "previous") }
+    private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
     @Volatile private var pendingUpdateVersion: String? = null
     @Volatile private var rollbackInProgress = false
     @Volatile private var lastUpdateCheckAt = 0L
@@ -252,6 +258,41 @@ class MainActivity : Activity() {
             webView.pauseTimers()
         }
         super.onPause()
+    }
+
+    /**
+     * Prepare the app-private directory layout. No external-storage permission is
+     * required and Android removes these files only when the app is uninstalled
+     * or its app data is cleared.
+     */
+    private fun initializeAppStorage() {
+        val legacyOtaBackup = File(otaRoot, "previous")
+        listOf(appStorageRoot, appCacheDir, appBackupDir, appGalleryDir, otaRoot).forEach { directory ->
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("Tidak bisa membuat direktori privat Daily Task: ${directory.name}")
+            }
+            if (!directory.isDirectory) {
+                throw IllegalStateException("Lokasi penyimpanan Daily Task bukan direktori: ${directory.name}")
+            }
+        }
+        // Preserve an OTA rollback copy created by older app versions.
+        if (!backupWebDir.exists() && legacyOtaBackup.isDirectory) {
+            if (!legacyOtaBackup.renameTo(backupWebDir)) {
+                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama belum dapat dipindahkan; tetap dipertahankan.")
+            }
+        }
+        // Keep gallery media out of Android's general photo index.
+        val noMedia = File(appGalleryDir, ".nomedia")
+        if (!noMedia.exists()) {
+            try { noMedia.createNewFile() }
+            catch (error: Exception) {
+                android.util.Log.w("DailyTaskStorage", "Tidak bisa membuat penanda .nomedia.", error)
+            }
+        }
+        android.util.Log.i(
+            "DailyTaskStorage",
+            "Penyimpanan privat siap: cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}, gallery=${appGalleryDir.exists()}"
+        )
     }
 
     private fun serveAppAsset(path: String, apkAssets: WebViewAssetLoader.AssetsPathHandler): WebResourceResponse? {
