@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (::webView.isInitialized) {
             webView.onResume()
-            WebView.resumeTimers()
+            webView.resumeTimers()
         }
         checkForOtaUpdate()
     }
@@ -235,7 +235,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         if (::webView.isInitialized) {
             webView.onPause()
-            WebView.pauseTimers()
+            webView.pauseTimers()
         }
         super.onPause()
     }
