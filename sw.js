@@ -1,11 +1,11 @@
-const CACHE_NAME = 'daily-task-shell-v14';
+const CACHE_NAME = 'daily-task-shell-v15';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './js/config.js?v=20261103-04',
   './js/storage.js?v=20261220-03',
-  './js/offline.js?v=20261221-05',
+  './js/offline.js?v=20261221-06',
   './js/ui.js?v=20261220-02',
   './js/advanced.js?v=20261220-36',
   './js/tiktok-reports.js?v=20261221-04',
