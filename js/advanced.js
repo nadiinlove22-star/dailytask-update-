@@ -1889,12 +1889,15 @@
     // Missing report data is not treated as zero and must never trigger an AI request.
     const paidUnits=Number(performance?.paidTotals?.units)||0;
     const paidRows=Number(performance?.paidTotals?.rows)||0;
-    if(!performance || paidUnits<=0 || paidRows<=0){
+    const paidVideos=Array.isArray(performance?.paidVideos)?performance.paidVideos:[];
+    if(!performance || paidUnits<=0 || paidRows<=0 || paidVideos.length===0){
       generatedPerformanceCaptions=null;
       if(preview){preview.replaceChildren();preview.classList.add('hidden');}
       if(status)status.textContent=!performance
         ? 'Belum ada data laporan penjualan yang cocok untuk produk ini. Impor laporan TikTok terlebih dahulu; caption dan hashtag tidak dibuat.'
-        : 'Produk ini belum memiliki penjualan berstatus dibayar/selesai. Belum ada video produk terjual untuk dijadikan sumber analisis, jadi caption dan hashtag tidak dibuat.';
+        : (paidUnits<=0 || paidRows<=0
+          ? 'Produk ini belum memiliki penjualan berstatus dibayar/selesai. Belum ada video produk terjual untuk dijadikan sumber analisis, jadi caption dan hashtag tidak dibuat.'
+          : 'Ada penjualan, tetapi laporan tidak memuat ID video yang menghasilkan penjualan. Caption dan hashtag tidak dibuat karena sumber video belum bisa dipastikan.');
       return;
     }
     if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){if(status)status.textContent='Layanan AI belum terhubung.';return;}
