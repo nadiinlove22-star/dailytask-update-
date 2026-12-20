@@ -50,7 +50,7 @@ class MainActivity : Activity() {
     private lateinit var appStorageRoot: File
     private lateinit var appCacheDir: File
     private lateinit var appBackupDir: File
-    private val otaRoot by lazy { File(filesDir, "web-ota") }
+    private val otaRoot by lazy { File(appStorageRoot, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
     private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
     @Volatile private var pendingUpdateVersion: String? = null
@@ -285,7 +285,8 @@ class MainActivity : Activity() {
             try {
                 val cache = File(candidate, "cache")
                 val backup = File(candidate, "backup")
-                listOf(candidate, cache, backup, otaRoot).forEach { directory ->
+                val candidateOtaRoot = File(candidate, "web-ota")
+                listOf(candidate, cache, backup, candidateOtaRoot).forEach { directory ->
                     if (!directory.exists() && !directory.mkdirs()) {
                         throw IllegalStateException("Tidak bisa membuat direktori: ${directory.absolutePath}")
                     }
@@ -309,14 +310,39 @@ class MainActivity : Activity() {
         appCacheDir = File(root, "cache")
         appBackupDir = File(root, "backup")
 
-        // Keep the rollback package from older app versions when possible.
-        val legacyOtaBackup = File(otaRoot, "previous")
-        if (!backupWebDir.exists() && legacyOtaBackup.isDirectory) {
+        // Migrate existing OTA data from the previous internal layout. Copy first
+        // and remove the old copy only after a successful migration, so rollback
+        // files survive a storage-layout change.
+        val legacyOtaRoot = File(filesDir, "web-ota")
+        val legacyBackup = File(File(filesDir, "daily-task/backup"), "ota-previous")
+        val migrations = listOf(
+            legacyOtaRoot to otaRoot,
+            legacyBackup to backupWebDir
+        )
+        migrations.forEach { (source, destination) ->
+            if (source.isDirectory && !destination.exists() &&
+                source.canonicalPath != destination.canonicalPath) {
+                try {
+                    source.copyRecursively(destination, overwrite = false)
+                    source.deleteRecursively()
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "DailyTaskStorage",
+                        "Data lama tetap dipertahankan di ${source.absolutePath}",
+                        error
+                    )
+                }
+            }
+        }
+
+        // Older builds stored the rollback copy as web-ota/previous.
+        val legacyPrevious = File(legacyOtaRoot, "previous")
+        if (legacyPrevious.isDirectory && !backupWebDir.exists()) {
             try {
-                legacyOtaBackup.copyRecursively(backupWebDir, overwrite = false)
-                legacyOtaBackup.deleteRecursively()
+                legacyPrevious.copyRecursively(backupWebDir, overwrite = false)
+                legacyPrevious.deleteRecursively()
             } catch (error: Exception) {
-                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama tetap dipertahankan di lokasi sebelumnya.", error)
+                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama tetap dipertahankan.", error)
             }
         }
 
