@@ -178,6 +178,9 @@
   window.matchTikTokReportProducts=()=>matchReportProductsWithAI(true);
   let reportPeriod='day';
   let reportSpecificDate='';
+  let reportShowPerformance = true;
+  let reportAiBusy = false;
+  window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
     if(value instanceof Date&&!isNaN(value))return new Date(value.getFullYear(),value.getMonth(),value.getDate());
     if(typeof value==='number'&&Number.isFinite(value)&&value>20000&&value<80000){
@@ -229,6 +232,17 @@
     let rows=datedRows.filter(r=>r._reportDate && dateKey(r._reportDate)>=fromKey && dateKey(r._reportDate)<=toKey);
     if(!validDates.length) rows=allRows;
     const rangeLabel=reportPeriod==='day'?'Hari ini':reportPeriod==='week'?'Minggu ini':reportPeriod==='month'?'Bulan ini':new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+    const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    const monthDays = new Date(anchor.getFullYear(), anchor.getMonth()+1, 0).getDate();
+    const monthOffset = (monthStart.getDay()+6)%7;
+    const monthLabel = monthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+    const byDate = new Map();
+    datedRows.forEach(r=>{if(!r._reportDate)return;const k=dateKey(r._reportDate);const item=byDate.get(k)||{orders:new Set(),rows:0,earnings:0};item.rows++;if(r.orderId)item.orders.add(r.orderId);if(statusGroup(r.status)==='paid')item.earnings+=(r.finalEarnings||r.actualCommission||r.estimatedCommission);byDate.set(k,item);});
+    let calendarHtml='<section class="rounded-2xl border border-slate-800 bg-slate-900/70 p-3"><div class="mb-3 flex items-center justify-between"><div><p class="text-xs font-bold text-white">Kalender performa</p><p class="text-[10px] text-slate-400">'+esc(monthLabel)+' · ketuk tanggal untuk melihat rinciannya</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-[9px] text-slate-300">'+number(monthDays)+' hari</span></div><div class="grid grid-cols-7 gap-1 text-center">';
+    ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].forEach(d=>calendarHtml+='<span class="pb-1 text-[9px] font-semibold text-slate-500">'+d+'</span>');
+    for(let i=0;i<monthOffset;i++)calendarHtml+='<span class="min-h-[56px]"></span>';
+    for(let day=1;day<=monthDays;day++){const d=new Date(anchor.getFullYear(),anchor.getMonth(),day);const key=dateKey(d);const stat=byDate.get(key);const selected=reportPeriod==='specific'&&reportSpecificDate===key;const active=!!stat;const count=stat?stat.orders.size:0;const value=stat?stat.earnings:0;calendarHtml+='<button type="button" onclick="setTikTokReportDate(\''+key+'\')" class="min-w-0 min-h-[56px] rounded-lg border p-1 text-left '+(selected?'border-orange-400 bg-orange-500/15':active?'border-slate-700 bg-slate-800/90':'border-slate-800/70 bg-slate-950/30')+'"><span class="block text-[10px] font-semibold '+(selected?'text-orange-200':'text-slate-300')+'">'+day+'</span><span class="mt-1 block text-[9px] '+(count?'text-emerald-300':'text-slate-600')+'">'+(count?number(count)+' order':'—')+'</span><span class="mt-0.5 block truncate text-[8px] text-slate-500">'+(value?money(value).replace('Rp','Rp '):'')+'</span></button>';}
+    calendarHtml+='</div><div class="mt-2 flex items-center gap-3 text-[9px] text-slate-500"><span>Ketuk kotak untuk pilih tanggal</span><span class="text-emerald-300">Ada pesanan</span></div></section>';
     const paid=rows.filter(r=>statusGroup(r.status)==='paid');
     const uniqueOrders=new Set(rows.map(r=>r.orderId).filter(Boolean));
     const earnings=paid.reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0);
@@ -253,11 +267,12 @@
       const aiMatched=aiNoteId?notes.find(n=>String(n.id)===String(aiNoteId)):null;
       const matched=aiMatched||matchNoteName(r.product,notes),displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
-      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:'',productId:''};
+      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,gmv:0,earnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:'',productId:''};
       if(!p.productUrl&&(r.productUrl||r.productId))p.productUrl=r.productUrl||productTikTokUrl(r.productId);
       if(!p.productId&&r.productId)p.productId=r.productId;
       if(r.orderId)p.orders.add(r.orderId);
       p.units+=r.quantity;
+      p.gmv+=r.gmv;
       // Show commission available in the export; estimated commission is used
       // when actual/final earnings have not been populated yet.
       p.estimatedCommission+=r.estimatedCommission;
@@ -268,11 +283,28 @@
       products.set(key,p);
     }
     const productRows=[...products.values()].sort((a,b)=>b.earnings-a.earnings);
+    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.earnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
+    const aiFingerprint=JSON.stringify(aiInput);
+    const aiCache=progressData?.__tiktokReportAiAnalysis;
+    const aiReady=aiCache?.fingerprint===aiFingerprint;
+    window.runTikTokReportAI=async()=>{
+      if(reportAiBusy)return;
+      if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){alert('Layanan AI belum terhubung.');return;}
+      reportAiBusy=true;render();
+      try{const result=await supabaseClient.functions.invoke('analyze-tiktok-report',{body:aiInput});const data=result?.data;if(result?.error||!data?.ok||!data?.analysis)throw new Error(data?.detail||data?.error||result?.error?.message||'Analisis AI tidak berhasil.');
+        progressData.__tiktokReportAiAnalysis={fingerprint:aiFingerprint,analysis:data.analysis,model:data.model||'Gemini',generatedAt:data.generatedAt||new Date().toISOString()};
+        if(typeof saveData==='function')await saveData();
+      }catch(error){console.warn('Analisa laporan Gemini gagal:',error);window.__tiktokReportAiError=String(error?.message||error).slice(0,220);}
+      finally{reportAiBusy=false;render();}
+    };
+    const aiCurrent=aiReady?aiCache.analysis:null;
+    const aiTypeClass=t=>t==='positive'?'border-emerald-800/70 bg-emerald-950/20':t==='warning'?'border-amber-800/70 bg-amber-950/20':'border-slate-700 bg-slate-800/50';
+    const aiPanelHtml='<section class="rounded-2xl border border-violet-800/50 bg-violet-950/20 p-3"><div class="flex items-center justify-between gap-2"><div><p class="text-xs font-bold text-white">Analisa AI · Gemini</p><p class="mt-0.5 text-[9px] text-slate-400">Membaca data periode terpilih, bukan menebak metrik yang tidak ada.</p></div><button type="button" onclick="runTikTokReportAI()" '+(reportAiBusy?'disabled':'')+' class="shrink-0 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50">'+(reportAiBusy?'Menganalisis…':aiReady?'Analisa ulang':'Analisa data')+'</button></div>'+(window.__tiktokReportAiError?'<p class="mt-2 rounded-lg bg-rose-950/40 p-2 text-[10px] text-rose-300">'+esc(window.__tiktokReportAiError)+'</p>':'')+(aiCurrent?'<div class="mt-3 border-t border-violet-800/40 pt-3"><p class="text-sm font-bold text-violet-100">'+esc(aiCurrent.headline||'Ringkasan analisis')+'</p><p class="mt-1 text-[11px] leading-relaxed text-slate-300">'+esc(aiCurrent.summary||'')+'</p><div class="mt-3 space-y-2">'+(aiCurrent.findings||[]).map(f=>'<div class="rounded-lg border p-2 '+aiTypeClass(f.type)+'"><p class="text-[10px] font-semibold text-white">'+esc(f.title)+'</p><p class="mt-0.5 text-[10px] leading-relaxed text-slate-300">'+esc(f.detail)+'</p></div>').join('')+'</div>'+(aiCurrent.actions?.length?'<p class="mt-3 text-[10px] font-semibold text-violet-200">Prioritas tindakan</p><ol class="mt-1 list-decimal space-y-1 pl-4 text-[10px] leading-relaxed text-slate-300">'+aiCurrent.actions.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ol>':'')+(aiCurrent.topProducts?.length?'<div class="mt-3 border-t border-violet-800/40 pt-2"><p class="text-[10px] font-semibold text-violet-200">Produk yang perlu diperhatikan</p>' + aiCurrent.topProducts.map(p=>'<div class="mt-2"><p class="text-[10px] font-semibold text-white">'+esc(p.name)+'</p><p class="text-[10px] text-slate-400">'+esc(p.reason)+'</p>'+(p.action?'<p class="text-[10px] text-emerald-300">Aksi: '+esc(p.action)+'</p>':'')+'</div>').join('')+'</div>':'')+(aiCurrent.dataLimitations?.length?'<p class="mt-2 text-[9px] text-amber-300">Batas data: '+aiCurrent.dataLimitations.map(esc).join(' · ')+'</p>':'')+'<p class="mt-2 text-[9px] text-slate-500">'+esc(aiCache.model||'Gemini')+' · '+esc(aiCache.generatedAt||'')+'</p></div>':'<p class="mt-3 rounded-lg border border-dashed border-violet-800/50 p-3 text-[10px] leading-relaxed text-slate-400">Belum dianalisis. Tekan “Analisa data” untuk mendapat temuan produk, masalah status pesanan, dan langkah berikutnya. Analisis memakai data yang tersedia pada periode ini.</p>')+'</section>';
     const sourceDetailHtml = `<section class="rounded-2xl border border-slate-800 bg-slate-900/60 p-3"><div class="mb-3 flex items-center justify-between gap-2"><div><p class="text-xs font-semibold text-white">Data pesanan asli</p><p class="text-[10px] text-slate-400">${number(allRows.length)} pesanan · ${number(sourceKeys.length)} informasi per pesanan</p></div><span class="rounded-full bg-sky-500/10 px-2 py-1 text-[9px] font-medium text-sky-300">Data lengkap</span></div><div class="space-y-2">${allRows.map((r,i)=>{const product=String(r.product||r.raw?.[sourceKeys.find(h=>norm(h)===norm('Product Name'))]||'Pesanan tanpa nama');const state=statusGroup(r.status);const stateLabel=state==='paid'?'Selesai':state==='excluded'?'Batal / retur':state==='processing'?'Diproses':state==='waiting'?'Menunggu':r.status||'Lainnya';const stateClass=state==='paid'?'text-emerald-300 bg-emerald-500/10':state==='excluded'?'text-rose-300 bg-rose-500/10':state==='processing'?'text-amber-300 bg-amber-500/10':'text-sky-300 bg-sky-500/10';const summaryKeys=sourceKeys.filter(h=>{const n=norm(h);return /order id|id pesanan|product name|nama produk|order date|tanggal pesanan|order status|status pesanan|quantity|qty|gmv|commission|komisi|earnings|pendapatan|tax|pajak|content id|id konten|video id|id video/.test(n);});const detailKeys=sourceKeys.filter(h=>!summaryKeys.includes(h));const cell=(h)=>{const value=r.raw?.[h];return value===undefined||value===null||String(value)===''?'—':String(value);};const cellHtml=(h)=>{const value=cell(h);const n=norm(h);if(/content id|id konten|video id|id video|content identifier/.test(n)){const url=contentTikTokUrl(value);if(url)return '<a class="font-semibold text-sky-300 underline decoration-sky-500/40" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" title="Buka konten TikTok">'+esc(value)+' ↗</a>';}if(/product id|id produk|product identifier/.test(n)){const url=productTikTokUrl(value);if(url)return '<a class="font-semibold text-sky-300 underline decoration-sky-500/40" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" title="Buka produk TikTok">'+esc(value)+' ↗</a>';}return esc(value);};return `<details class="group rounded-xl border border-slate-800 bg-slate-950/60 p-3"><summary class="flex cursor-pointer list-none items-start gap-2"><span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-[10px] font-semibold text-slate-300">${i+1}</span><span class="min-w-0 flex-1"><span class="block break-words text-[11px] font-semibold text-white">${esc(product)}</span><span class="mt-1 block text-[9px] text-slate-500">${esc(r.orderDate||'Tanggal tidak tersedia')} · ${number(r.quantity)} unit</span></span><span class="shrink-0 rounded-full px-2 py-1 text-[9px] font-medium ${stateClass}">${esc(stateLabel)}</span><span class="ml-1 mt-1 text-[10px] text-slate-500">⌄</span></summary><div class="mt-3 grid grid-cols-2 gap-2">${summaryKeys.map(h=>`<div class="min-w-0 rounded-lg bg-slate-900 p-2"><p class="text-[9px] text-slate-500">${esc(h)}</p><p class="mt-1 break-words text-[10px] font-medium text-slate-200">${cellHtml(h)}</p></div>`).join('')}</div><details class="mt-2 rounded-lg border border-slate-800 px-2 py-2"><summary class="cursor-pointer text-[10px] font-medium text-sky-300">Lihat ${number(detailKeys.length)} kolom lainnya</summary><div class="mt-2 space-y-2">${detailKeys.map(h=>`<div class="border-b border-slate-800/70 pb-2"><p class="text-[9px] text-slate-500">${esc(h)}</p><p class="mt-0.5 break-words text-[10px] text-slate-200">${cellHtml(h)}</p></div>`).join('')||'<p class="text-[10px] text-slate-500">Tidak ada kolom tambahan.</p>'}</div></details></details>`;}).join('')}</div></section>`;
         const metric=(label,value,sub,accent='text-white')=>`<div class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-3"><p class="text-[10px] text-slate-400">${label}</p><p class="mt-1 break-words text-base font-bold tabular-nums ${accent}">${value}</p><p class="mt-0.5 text-[9px] text-slate-500">${sub}</p></div>`;
     const status=(label,n,cls)=>`<span class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] ${cls}">${label} <b class="text-white">${number(n)}</b></span>`;
     host.innerHTML=`
-      <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
         <div class="mb-3 flex items-center justify-between"><div><p class="text-xs font-semibold text-white">Performa penjualan</p><p class="text-[10px] text-slate-400">${rangeLabel} · ${number(rows.length)} baris</p></div><button type="button" onclick="exportTikTokReportCsv()" class="rounded-lg bg-slate-800 px-3 py-2 text-[10px] font-semibold text-slate-200">Ekspor</button></div>
         <div class="grid grid-cols-3 gap-1.5">
           <button type="button" onclick="setTikTokReportPeriod('day')" class="rounded-lg px-2 py-2 text-[10px] font-semibold ${reportPeriod==='day'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Hari</button>
@@ -281,19 +313,21 @@
         </div>
         <div class="mt-2 flex items-center gap-2"><label for="tiktok-report-date" class="shrink-0 text-[10px] text-slate-400">Tanggal spesifik</label><input id="tiktok-report-date" type="date" value="${esc(reportSpecificDate)}" onchange="setTikTokReportDate(this.value)" class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-[11px] text-white"><span class="text-[9px] text-slate-500">${reportPeriod==='specific'?'Aktif':'Pilih tanggal'}</span></div>
       </section>
-      <section class="grid grid-cols-2 gap-2">
-        ${metric('Pendapatan final',money(earnings),'Komisi pesanan selesai','text-emerald-300')}
-        ${metric('Pesanan',number(uniqueOrders.size),'Order unik')}
-        ${metric('Unit terjual',number(units),'Jumlah produk')}
-        ${metric('GMV',money(gmv),'Nilai transaksi')}
-        ${metric('Pesanan selesai',number(counts.paid),number(rows.length?Math.round(counts.paid/rows.length*100):0)+'% dari baris','text-emerald-300')}
-        ${metric('Produk terjual',number(productRows.length),'Produk unik')}
-        ${financialFields.map(([field,label])=>metric(label,money(sumField(field)),'Total seluruh status',field==='finalEarnings'?'text-emerald-300':'text-sky-300')).join('')}
+      <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3">
+        <div class="flex items-end justify-between gap-2">
+          <div class="min-w-0"><p class="text-[10px] text-slate-400">Pendapatan periode ini</p><p class="mt-1 break-words text-xl font-extrabold tabular-nums text-emerald-300">${money(earnings)}</p><p class="mt-1 text-[10px] text-slate-500">${rangeLabel} · ${number(rows.length)} baris ekspor</p></div>
+          <div class="shrink-0 text-right"><p class="text-[10px] text-slate-400">Pesanan unik</p><p class="mt-1 text-lg font-bold tabular-nums text-white">${number(uniqueOrders.size)}</p><p class="text-[9px] text-slate-500">${number(units)} unit terjual</p></div>
+        </div>
+        <button type="button" onclick="toggleTikTokReportPerformance()" class="mt-3 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-[10px] font-semibold text-slate-300">${reportShowPerformance?'Sembunyikan':'Tampilkan'} detail performa</button>
+        ${reportShowPerformance?'<div class="mt-3 grid grid-cols-2 gap-2">'+metric('GMV',money(gmv),'Nilai transaksi')+metric('Pesanan selesai',number(counts.paid),number(rows.length?Math.round(counts.paid/rows.length*100):0)+'% dari baris','text-emerald-300')+metric('Produk terjual',number(productRows.length),'Produk unik')+financialFields.map(([field,label])=>metric(label,money(sumField(field)),'Total sesuai kolom ekspor',field==='finalEarnings'?'text-emerald-300':'text-sky-300')).join('')+'</div>':'<p class="mt-2 text-[10px] text-slate-500">Detail performa disembunyikan.</p>'}
       </section>
+      ${calendarHtml}
+section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div class="mb-2 flex items-center justify-between"><p class="text-xs font-semibold text-white">Status pesanan</p><span class="text-[10px] text-slate-500">${number(rows.length)} data</span></div>
         <div class="flex flex-wrap gap-1.5">${status('Selesai',counts.paid,'text-emerald-300')}${status('Diproses',counts.processing,'text-amber-300')}${status('Menunggu',counts.waiting,'text-sky-300')}${status('Batal',counts.excluded,'text-rose-300')}${status('Lainnya',counts.other,'text-slate-300')}</div>
       </section>
+      ${aiPanelHtml}
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div class="mb-2 flex items-center justify-between gap-2"><div><p class="text-xs font-semibold text-white">Produk</p><p id="tiktok-report-ai-match-status" class="mt-0.5 text-[9px] text-slate-500">${aiMatchCache?.fingerprint===matchFingerprint?'Pencocokan Gemini tersimpan':'Nama produk akan dicocokkan dengan Catatan'}</p></div><div class="flex items-center gap-2"><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span><button type="button" onclick="matchTikTokReportProducts()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] text-sky-300">Cocokkan AI</button></div></div>
         <div class="divide-y divide-slate-800">${productRows.map((p,i)=>`<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span><div class="min-w-0 flex-1"><p class="break-words text-[11px] font-medium ${p.productUrl?'text-sky-300':''}">${p.productUrl?`<a href="${esc(p.productUrl)}" title="Buka produk di TikTok">${esc(p.name)} ↗</a>`:esc(p.name)}</p><p class="mt-0.5 text-[9px] text-slate-500">${number(p.orders.size)} order · ${number(p.units)} unit${p.matched?' · Catatan':''}${financialFields.map(([field,label])=>' · '+label+': '+money(p[field])).join('')}</p></div><span class="shrink-0 text-right text-[10px] font-semibold text-emerald-300">${money(p.earnings)}</span></div>`).join('')}</div>
