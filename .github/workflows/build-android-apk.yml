@@ -34,9 +34,9 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Check offline JavaScript syntax
-        run: node --check js/offline.js && node --check js/tiktok-reports.js && node --check js/ui.js && node --check js/advanced.js && node --check js/app.js && node --check js/gallery.js && node --check sw.js && node --check tests/offline-layer.test.cjs
+        run: node --check js/offline.js && node --check js/tiktok-reports.js && node --check js/ui.js && node --check js/advanced.js && node --check js/app.js && node --check js/gallery.js && node --check sw.js && node --check tests/offline-layer.test.cjs && node --check tests/performance-cache.test.cjs && node --check js/performance.js
       - name: Test offline persistence and sync behavior
-        run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs
+        run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs && node tests/performance-cache.test.cjs
       - name: Package web app and offline runtime into APK
         run: |
           mkdir -p app/src/main/assets/www/vendor app/src/main/assets/vendor
