@@ -66,19 +66,6 @@
     if (badge) badge.innerText = message;
   }
 
-  function repaint(callback) {
-    [
-      () => window.renderNotes && window.renderNotes(),
-      () => window.renderAnalysisTab && window.renderAnalysisTab(),
-      () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()
-    ].forEach(render => {
-      try { render(); } catch (err) { console.error('Gagal memperbarui tampilan data:', err); }
-    });
-    if (typeof callback === 'function') {
-      try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi:', err); }
-    }
-  }
-
   function applySnapshot(snapshot) {
     tasks = Array.isArray(snapshot.tasks) ? safeClone(snapshot.tasks, []) : [];
     progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object'
