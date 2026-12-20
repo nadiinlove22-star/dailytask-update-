@@ -70,7 +70,8 @@ async function handleAuthSubmit(event) {
             let destinationTab = 'tasks';
             try {
                 const candidate = localStorage.getItem('dailyTaskActiveTab');
-                if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
+                // Jangan pulihkan Laporan otomatis setelah login; renderer laporan berisiko membuat WebView Android crash.
+            if (['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
             } catch (err) {}
             switchTab(destinationTab);
         });
