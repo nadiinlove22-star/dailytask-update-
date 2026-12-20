@@ -27,16 +27,21 @@
     payoutDate:['payout date','settlement date','tanggal pencairan','waktu pencairan','paid time','settlement time'],
     store:['shop name','seller name','store name','nama toko','toko']
   };
-  const findKey = (row, names) => {
-    const keys = Object.keys(row || {});
+  const findKey = (row, names, field='') => {
+    let keys = Object.keys(row || {});
+    // Avoid mixing estimated, actual and final commission columns.
+    if(field==='actualCommission') keys=keys.filter(k=>!/estimated|estimate|estimasi/i.test(norm(k)));
+    if(field==='estimatedCommission') keys=keys.filter(k=>!/actual|final|net|aktual|akhir/i.test(norm(k)));
+    if(field==='finalEarnings') keys=keys.filter(k=>!/estimated|estimate|estimasi/i.test(norm(k)));
     for (const alias of names) {
       const exact = keys.find(k => norm(k) === norm(alias));
       if (exact) return exact;
     }
-    const wanted = names.map(norm);
-    return keys.find(k => wanted.some(a => a.length > 4 && (norm(k).includes(a) || a.includes(norm(k)))));
+    const wanted = names.map(norm).filter(a=>a.length>4);
+    return keys.map(k=>({k,n:norm(k),score:Math.max(0,...wanted.filter(a=>norm(k).includes(a)||a.includes(norm(k))).map(a=>a.length))}))
+      .filter(x=>x.score>0).sort((a,b)=>b.score-a.score)[0]?.k;
   };
-  const val = (row, field) => { const k=findKey(row,aliases[field]||[]); return k ? row[k] : ''; };
+  const val = (row, field) => { const k=findKey(row,aliases[field]||[],field); return k ? row[k] : ''; };
   const safeTikTokUrl = value => {
     const raw=String(value??'').trim(); if(!raw)return '';
     try {
@@ -226,7 +231,10 @@
       const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,productUrl:''};
       if(!p.productUrl&&r.productUrl)p.productUrl=r.productUrl;
       if(r.orderId)p.orders.add(r.orderId);
-      p.units+=r.quantity;if(statusGroup(r.status)==='paid')p.earnings+=r.finalEarnings||r.actualCommission;
+      p.units+=r.quantity;
+      // Show commission available in the export; estimated commission is used
+      // when actual/final earnings have not been populated yet.
+      p.earnings+=r.finalEarnings>0?r.finalEarnings:(r.actualCommission>0?r.actualCommission:r.estimatedCommission);
       products.set(key,p);
     }
     const productRows=[...products.values()].sort((a,b)=>b.earnings-a.earnings);
