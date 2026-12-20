@@ -1876,8 +1876,14 @@
     const status=$('note-performance-status'), preview=$('note-performance-preview'), button=$('note-performance-analyze');
     const note=getNotes().find(n=>String(n.id)===String(editingNoteId));
     if(!note){if(status)status.textContent='Simpan catatan ini terlebih dahulu agar log caption bisa dikaitkan.';return;}
-    const logs=affiliateUploadCaptionLog().filter(x=>String(x.noteId)===String(note.id)&&x.caption&&x.captureStatus==='caption_captured').slice(-90);
-    if(!logs.length){if(status)status.textContent='Belum ada riwayat caption dari Jadwal untuk diaudit. Gunakan Riset & Caption Gemini untuk membuat keyword baru.';return;}
+    const history=affiliateUploadCaptionLog().filter(x=>String(x.noteId)===String(note.id)&&x.caption&&x.captureStatus==='caption_captured').slice(-80);
+    const currentSamples=[
+      ...[1,2,3].map(i=>({platform:'shopee',caption:String($('note-editor-content'+(i===1?'':'-'+i))?.value||'').trim(),dateKey:'Saat ini',time:'',variationIndex:i-1})),
+      ...[1,2,3].map(i=>({platform:'tiktok',caption:String($('note-editor-tiktok-'+i)?.value||'').trim(),dateKey:'Saat ini',time:'',variationIndex:i-1}))
+    ].filter(x=>x.caption);
+    const seen=new Set();
+    const logs=[...history,...currentSamples].filter(x=>{const key=String(x.platform)+'|'+String(x.caption);if(seen.has(key))return false;seen.add(key);return true;}).slice(-90);
+    if(!logs.length){if(status)status.textContent='Belum ada caption lama atau isi kolom yang bisa diaudit. Isi caption terlebih dahulu.';return;}
     const performance=typeof window.getTikTokReportPerformanceForNote==='function'?window.getTikTokReportPerformanceForNote(note.id):null;
     if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){if(status)status.textContent='Layanan AI belum terhubung.';return;}
     if(button){button.disabled=true;button.textContent='Menganalisis…';} if(status)status.textContent='Gemini mengaudit keyword dan hashtag setiap caption tersimpan, lalu menyusun rekomendasi SEO baru.';
@@ -1895,7 +1901,14 @@
       if(preview){preview.replaceChildren();const add=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;preview.appendChild(el);return el;};
         add('p','mb-1 text-[10px] font-bold text-emerald-200','Audit keyword & hashtag caption lama');
         add('p','mb-2 text-[9px] text-slate-400','Skor menilai relevansi dan kelengkapan SEO, bukan prediksi penjualan.');
-        [['Shopee',shopee],['TikTok',tiktok]].forEach(([label,list])=>{add('p','mt-2 mb-1 text-[10px] font-semibold text-slate-200',label);list.forEach((item,i)=>add('p','mb-1 rounded-md border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200',(i+1)+'. '+item.caption+' — '+item.reason));});
+        logs.forEach((sample,index)=>{const audit=auditByKey.get(String(sample.platform)+'|'+String(sample.caption));if(!audit)return;
+          add('p','mt-2 mb-1 text-[10px] font-semibold text-slate-200',(index+1)+'. '+String(sample.platform).toUpperCase()+' · '+audit.score+'/100');
+          add('p','mb-1 text-[9px] text-slate-300','Caption: '+sample.caption);
+          add('p','mb-1 text-[9px] text-emerald-200','Pertahankan: '+(audit.keywordsKeep||[]).join(', ')+' | Tambahkan: '+(audit.keywordsAdd||[]).join(', '));
+          add('p','mb-1 text-[9px] text-rose-200','Hapus: '+(audit.keywordsRemove||[]).join(', ')+' | Hashtag pertahankan: '+(audit.hashtagsKeep||[]).join(', ')+' | Ganti: '+(audit.hashtagsReplace||[]).join(', '));
+          add('p','mb-1 text-[9px] text-slate-400',(audit.issues||[]).join(' · ')+' '+(audit.reason||''));
+        });
+        [['Shopee',shopee],['TikTok',tiktok]].forEach(([label,list])=>{add('p','mt-3 mb-1 text-[10px] font-semibold text-slate-200','Rekomendasi '+label);list.forEach((item,i)=>add('p','mb-1 rounded-md border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200',(i+1)+'. '+item.caption+' — '+item.reason));});
         const apply=add('button','mt-2 w-full rounded-lg bg-emerald-700 px-2 py-2 text-[10px] font-bold text-white','Masukkan 6 rekomendasi ke kolom');apply.type='button';apply.addEventListener('click',applyPerformanceCaptionRecommendations);preview.classList.remove('hidden');}
       if(status)status.textContent='Audit dan rekomendasi SEO selesai. Periksa hasil sebelum memasukkan ke kolom.';
     }catch(error){console.warn('Analisa performa caption gagal:',error);if(status)status.textContent='Gagal menganalisis: '+String(error?.message||error).slice(0,180);}
