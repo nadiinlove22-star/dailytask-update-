@@ -1895,30 +1895,57 @@
       const shopee=rec.filter(x=>x.platform==='shopee').slice(0,3), tiktok=rec.filter(x=>x.platform==='tiktok').slice(0,3);
       if(shopee.length!==3||tiktok.length!==3)throw new Error('AI belum menghasilkan 3 variasi untuk setiap platform. Coba analisa ulang.');
       generatedPerformanceCaptions={shopee,tiktok};
-      const audits=Array.isArray(data.analysis.captionAudits)?data.analysis.captionAudits:[];
-      const auditByKey=new Map(audits.map(a=>[String(a.platform)+'|'+String(a.originalCaption),a]));
-
-      if(preview){preview.replaceChildren();const add=(tag,cls,txt)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;preview.appendChild(el);return el;};
-        add('p','mb-1 text-[10px] font-bold text-emerald-200','Audit keyword & hashtag caption lama');
-        add('p','mb-2 text-[9px] text-slate-400','Skor menilai relevansi dan kelengkapan SEO, bukan prediksi penjualan.');
-        logs.forEach((sample,index)=>{const audit=auditByKey.get(String(sample.platform)+'|'+String(sample.caption));if(!audit)return;
-          add('p','mt-2 mb-1 text-[10px] font-semibold text-slate-200',(index+1)+'. '+String(sample.platform).toUpperCase()+' · '+audit.score+'/100');
-          add('p','mb-1 text-[9px] text-slate-300','Caption: '+sample.caption);
-          add('p','mb-1 text-[9px] text-emerald-200','Pertahankan: '+(audit.keywordsKeep||[]).join(', ')+' | Tambahkan: '+(audit.keywordsAdd||[]).join(', '));
-          add('p','mb-1 text-[9px] text-rose-200','Hapus: '+(audit.keywordsRemove||[]).join(', ')+' | Hashtag pertahankan: '+(audit.hashtagsKeep||[]).join(', ')+' | Ganti: '+(audit.hashtagsReplace||[]).join(', '));
-          add('p','mb-1 text-[9px] text-slate-400',(audit.issues||[]).join(' · ')+' '+(audit.reason||''));
+      if(preview){
+        preview.replaceChildren();
+        const add=(tag,cls,txt,parent=preview)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;parent.appendChild(el);return el;};
+        const paid=performance?.paidTotals||{orders:0,units:0,rows:0,withoutVideoId:0};
+        const videos=Array.isArray(performance?.paidVideos)?performance.paidVideos:[];
+        const sales=add('section','mb-3 rounded-lg border border-emerald-800/60 bg-emerald-950/25 p-2');
+        add('p','mb-1 text-[11px] font-bold text-emerald-200',Number(paid.orders)>0?'Produk menghasilkan pesanan':'Belum ada pesanan berstatus dibayar/selesai',sales);
+        add('p','text-[10px] text-slate-200',String(note.name)+' · '+(Number(paid.orders)||0)+' pesanan · '+(Number(paid.units)||0)+' produk terjual',sales);
+        if(videos.length){
+          add('p','mt-2 mb-1 text-[10px] font-semibold text-slate-300','Video yang menghasilkan pesanan ('+videos.length+')',sales);
+          videos.forEach((video,i)=>{
+            const line=document.createElement('div');line.className='flex items-center justify-between gap-2 border-t border-slate-700/60 py-1.5';sales.appendChild(line);
+            const label=document.createElement('span');label.className='min-w-0 truncate text-[10px] text-slate-200';label.textContent='Video '+(i+1)+' · '+video.orders+' pesanan · '+video.units+' produk';line.appendChild(label);
+            if(video.url){const link=document.createElement('a');link.href=video.url;link.target='_blank';link.rel='noopener noreferrer';link.className='shrink-0 text-[10px] font-semibold text-sky-300 underline';link.textContent='Buka video';line.appendChild(link);}
+            else add('span','shrink-0 text-[9px] text-slate-500','ID '+String(video.contentId||''),line);
+          });
+        }else if(Number(paid.orders)>0){
+          add('p','mt-1 text-[9px] text-slate-400','Laporan mencatat pesanan, tetapi tidak menyediakan ID video untuk ditautkan.',sales);
+        }else{
+          add('p','mt-1 text-[9px] text-slate-400','Video penjualan belum dapat ditampilkan karena belum ada pesanan berstatus dibayar/selesai pada produk ini.',sales);
+        }
+        [['Shopee',shopee],['TikTok',tiktok]].forEach(([label,list])=>{
+          add('p','mt-3 mb-1 text-[11px] font-bold text-slate-100','Rekomendasi caption '+label);
+          const grid=add('div','grid grid-cols-1 gap-1.5');
+          list.forEach((item,i)=>{
+            const card=add('div','rounded-md border border-slate-700 bg-slate-900/80 p-2',String(i+1)+'. '+String(item.caption||''),grid);
+          });
         });
-        [['Shopee',shopee],['TikTok',tiktok]].forEach(([label,list])=>{add('p','mt-3 mb-1 text-[10px] font-semibold text-slate-200','Rekomendasi '+label);list.forEach((item,i)=>add('p','mb-1 rounded-md border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200',(i+1)+'. '+item.caption+' — '+item.reason));});
-        const apply=add('button','mt-2 w-full rounded-lg bg-emerald-700 px-2 py-2 text-[10px] font-bold text-white','Masukkan 6 rekomendasi ke kolom');apply.type='button';apply.addEventListener('click',applyPerformanceCaptionRecommendations);preview.classList.remove('hidden');}
-      if(status)status.textContent='Audit dan rekomendasi SEO selesai. Periksa hasil sebelum memasukkan ke kolom.';
+        const apply=add('button','mt-3 w-full rounded-lg bg-emerald-700 px-2 py-2.5 text-[11px] font-bold text-white','Masukkan 6 rekomendasi ke kolom');apply.type='button';apply.addEventListener('click',applyPerformanceCaptionRecommendations);
+        preview.classList.remove('hidden');
+      }
+      if(status)status.textContent='Analisa penjualan dan 6 rekomendasi caption selesai.';
     }catch(error){console.warn('Analisa performa caption gagal:',error);if(status)status.textContent='Gagal menganalisis: '+String(error?.message||error).slice(0,180);}
     finally{if(button){button.disabled=false;button.textContent='Analisa caption dari laporan';}}
   }
+  function showPerformanceCaptionToast(message){
+    let toast=document.getElementById('note-performance-toast');
+    if(!toast){toast=document.createElement('div');toast.id='note-performance-toast';toast.setAttribute('role','status');toast.setAttribute('aria-live','polite');document.body.appendChild(toast);}
+    toast.className='fixed bottom-20 left-1/2 z-[9999] w-max max-w-[90vw] -translate-x-1/2 rounded-xl border border-emerald-500/50 bg-slate-900 px-4 py-2.5 text-center text-[11px] font-semibold text-emerald-200 shadow-xl';
+    toast.textContent=message;
+    clearTimeout(window.__notePerformanceToastTimer);
+    window.__notePerformanceToastTimer=setTimeout(()=>toast.remove(),2600);
+  }
   function applyPerformanceCaptionRecommendations(){
     if(!generatedPerformanceCaptions)return;
-    generatedPerformanceCaptions.shopee.forEach((item,i)=>{const input=$('note-editor-content'+(i===0?'':'-'+(i+1)));if(input)input.value=String(item.caption||'').slice(0,150);});
-    generatedPerformanceCaptions.tiktok.forEach((item,i)=>{const input=$('note-editor-tiktok-'+(i+1));if(input)input.value=String(item.caption||'');});
-    updateNotePlatformWarnings();const status=$('note-performance-status');if(status)status.textContent='Rekomendasi dimasukkan. Periksa lalu tekan Simpan.';
+    let inserted=0;
+    generatedPerformanceCaptions.shopee.forEach((item,i)=>{const input=$('note-editor-content'+(i===0?'':'-'+(i+1)));if(input){input.value=String(item.caption||'').slice(0,150);inserted++;}});
+    generatedPerformanceCaptions.tiktok.forEach((item,i)=>{const input=$('note-editor-tiktok-'+(i+1));if(input){input.value=String(item.caption||'');inserted++;}});
+    updateNotePlatformWarnings();if(typeof updateShopeeCaptionCounters==='function')updateShopeeCaptionCounters();
+    const status=$('note-performance-status');if(status)status.textContent=inserted+' rekomendasi dimasukkan ke kolom. Periksa lalu tekan Simpan.';
+    showPerformanceCaptionToast(inserted+' rekomendasi berhasil dimasukkan. Jangan lupa tekan Simpan.');
   }
   window.runNoteCaptionPerformanceAI=runNoteCaptionPerformanceAI;
   window.generateNoteCaptions = generateNoteCaptions;
