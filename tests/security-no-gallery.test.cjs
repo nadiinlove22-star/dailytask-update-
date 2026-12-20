@@ -19,6 +19,7 @@ assert.match(html, /@supabase\/supabase-js@2\.120\.1/);
 assert.match(manifest, /android:allowBackup="false"/);
 assert.match(native, /getExternalFilesDir\(null\)/);
 assert.match(native, /externalBase\?\.let \{ File\(it, "daily-task"\) \}/);
+assert.match(native, /private val otaRoot by lazy \{ File\(appStorageRoot, "web-ota"\) \}/, "OTA staging and rollback must share the app-private volume");
 const onCreate = native.slice(native.indexOf("override fun onCreate"), native.indexOf("override fun onResume"));
 assert.match(onCreate, /initializeAppStorage\(\)/, 'private Android storage must be initialized during app startup');
 assert.match(native, /setAcceptThirdPartyCookies\(webView, false\)/);
