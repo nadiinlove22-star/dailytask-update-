@@ -242,12 +242,19 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 webView.visibility = View.VISIBLE
                 offlineView.visibility = View.GONE
-                // Stabilitas startup: jangan jalankan penyalinan seluruh resource
-                // atau unduhan/pemasangan OTA di belakang WebView pada perangkat RAM rendah.
-                // Pembaruan web ditahan sementara sampai jalur crash startup terisolasi.
+                // Keep resource mirroring disabled: it is unnecessary for the WebView
+                // asset loader and was part of the earlier low-memory startup risk.
+                // OTA runs only after the first page has been visible for 45 seconds,
+                // outside the critical startup path, on the existing background executor.
                 if (!startupTasksQueued) {
                     startupTasksQueued = true
-                    android.util.Log.i("DailyTaskStartup", "Halaman pertama tampil; tugas latar berat ditahan.")
+                    android.util.Log.i("DailyTaskStartup", "Halaman pertama tampil; OTA dijadwalkan setelah startup stabil.")
+                    mainHandler.postDelayed({
+                        if (!isFinishing && !isDestroyed && ::webView.isInitialized &&
+                            webView.visibility == View.VISIBLE) {
+                            checkForOtaUpdate()
+                        }
+                    }, 45_000L)
                 }
                 pendingUpdateVersion?.let { version ->
                     updatePrefs.edit().putString("active_version", version).remove("failed_version").apply()
