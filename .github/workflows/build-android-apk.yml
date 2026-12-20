@@ -6,6 +6,7 @@ on:
     branches:
       - android-wrapper
       - offline-first
+      - offline-resource-cache
       - performance-native-v2
       - private-storage-layout
       - security-no-gallery
