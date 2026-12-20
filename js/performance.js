@@ -39,8 +39,12 @@
     const original = window[name];
     if (typeof original !== 'function' || original.__performanceWrapped) return;
     const wrapped = function(...args) {
-      try { return original.apply(this, args); }
-      finally { api.markClean(tab); }
+      const result = original.apply(this, args);
+      if (result && typeof result.then === 'function') {
+        return result.then(value => { api.markClean(tab); return value; });
+      }
+      api.markClean(tab);
+      return result;
     };
     wrapped.__performanceWrapped = true;
     window[name] = wrapped;
