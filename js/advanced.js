@@ -1716,6 +1716,7 @@
     tiktokInputs.forEach((input, index) => { if (input) input.value = tiktokValues[index] || ''; });
     bindNotePlatformWarnings();
     updateNotePlatformWarnings();
+    updateShopeeCaptionCounters();
     if (linkInput) linkInput.value = savedLink;
     if (error) { error.textContent = ''; error.classList.add('hidden'); }
     modal.classList.remove('hidden');
@@ -1737,12 +1738,16 @@
       tiktok: tiktokValues.some(hasShopee)
     };
   }
+  function updateShopeeCaptionCounters() {
+    [1,2,3].forEach(i=>{const input=$('note-editor-content'+(i===1?'':'-'+i));const count=$('note-editor-count-'+i);if(input&&count)count.textContent=String(input.value.length)+'/150';});
+  }
   function bindNotePlatformWarnings() {
     ['note-editor-content', 'note-editor-content-2', 'note-editor-content-3', 'note-editor-tiktok-1', 'note-editor-tiktok-2', 'note-editor-tiktok-3'].forEach(id => {
       const input = $(id);
       if (input && !input.dataset.platformWarningBound) {
         input.dataset.platformWarningBound = '1';
         input.addEventListener('input', updateNotePlatformWarnings);
+        if (id.startsWith('note-editor-content') && !input.dataset.counterBound) { input.dataset.counterBound='1'; input.addEventListener('input', updateShopeeCaptionCounters); }
       }
     });
   }
@@ -1860,6 +1865,7 @@
       if (tiktok) tiktok.value = String(generatedNoteAiResult.tiktok[i - 1] || '');
     });
     updateNotePlatformWarnings();
+    updateShopeeCaptionCounters();
     const status = $('note-ai-status');
     if (status) status.textContent = 'Hasil AI sudah dimasukkan ke kolom Shopee dan TikTok. Periksa atau edit sebelum menekan Simpan.';
     const preview = $('note-ai-preview');
