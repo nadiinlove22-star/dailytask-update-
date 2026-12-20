@@ -1089,35 +1089,35 @@ function switchTab(tabName) {
         renderTodoList();
     }
 
-    if (tabName === 'notes') {
+    if (tabName === 'notes' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         try {
             if (typeof window.renderNotes === 'function') window.renderNotes();
             else throw new Error('Fungsi renderNotes tidak termuat');
         } catch (err) { showTabRenderError('Catatan', err, 'notes-list'); }
     }
 
-    if (tabName === 'analysis') {
+    if (tabName === 'analysis' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         try {
             if (typeof window.renderAnalysisTab === 'function') window.renderAnalysisTab();
             else throw new Error('Fungsi renderAnalysisTab tidak termuat');
         } catch (err) { showTabRenderError('Analisa', err, 'analysis-products-list'); }
     }
 
-    if (tabName === 'gallery') {
+    if (tabName === 'gallery' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         try {
             if (typeof window.renderGallery === 'function') window.renderGallery();
             else throw new Error('Fungsi Galeri tidak termuat');
         } catch (err) { showTabRenderError('Galeri', err, 'gallery-grid'); }
     }
 
-    if (tabName === 'reports') {
+    if (tabName === 'reports' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         try {
             if (typeof window.renderTikTokReport === 'function') window.renderTikTokReport();
             else throw new Error('Fungsi laporan TikTok tidak termuat');
         } catch (err) { showTabRenderError('Laporan TikTok', err, 'tiktok-report-content'); }
     }
 
-    if (tabName === 'stats') {
+    if (tabName === 'stats' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         try {
             if (typeof window.renderAffiliateSchedule === 'function') window.renderAffiliateSchedule();
             else throw new Error('Fungsi renderAffiliateSchedule tidak termuat');
