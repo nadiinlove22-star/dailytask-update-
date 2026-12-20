@@ -7,10 +7,9 @@ on:
       - android-wrapper
       - offline-first
     paths:
+      # APK builds are reserved for native Android / build-system changes.
+      # JavaScript and web UI changes continue through the OTA workflow.
       - "app/**"
-      - "js/**"
-      - "sw.js"
-      - "index.html"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build-android-apk.yml"
