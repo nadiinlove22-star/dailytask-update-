@@ -70,7 +70,7 @@ async function handleAuthSubmit(event) {
             let destinationTab = 'tasks';
             try {
                 const candidate = localStorage.getItem('dailyTaskActiveTab');
-                if (['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
+                if (['tasks', 'notes', 'analysis', 'gallery', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
             } catch (err) {}
             switchTab(destinationTab);
         });
@@ -1072,7 +1072,7 @@ function switchTab(tabName) {
     // Ingat tab aktif agar tetap sama setelah refresh / tarik layar ke bawah.
     try { localStorage.setItem('dailyTaskActiveTab', tabName); } catch (err) {}
 
-    ['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].forEach(n => {
+    ['tasks', 'notes', 'analysis', 'gallery', 'reports', 'stats', 'settings'].forEach(n => {
 
         const btn = document.getElementById(`nav-${n}`);
 
@@ -1101,6 +1101,13 @@ function switchTab(tabName) {
             if (typeof window.renderAnalysisTab === 'function') window.renderAnalysisTab();
             else throw new Error('Fungsi renderAnalysisTab tidak termuat');
         } catch (err) { showTabRenderError('Analisa', err, 'analysis-products-list'); }
+    }
+
+    if (tabName === 'gallery') {
+        try {
+            if (typeof window.renderGallery === 'function') window.renderGallery();
+            else throw new Error('Fungsi Galeri tidak termuat');
+        } catch (err) { showTabRenderError('Galeri', err, 'gallery-grid'); }
     }
 
     if (tabName === 'reports') {
