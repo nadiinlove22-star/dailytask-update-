@@ -211,6 +211,7 @@
   window.matchTikTokReportProducts=()=>matchReportProductsWithAI(true);
   let reportPeriod='day';
   let reportSpecificDate='';
+  let reportYear=null;
   let reportShowPerformance = false;
   let reportAiBusy = false;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
@@ -231,8 +232,10 @@
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
   function setReportPeriod(period){reportPeriod=period;render();}
   function setReportSpecificDate(value){if(value)reportSpecificDate=value;reportPeriod='specific';render();}
+  function setReportYear(value){const year=Number(value);if(Number.isInteger(year)&&year>=2000&&year<=2100){reportYear=year;reportPeriod='year';render();}}
   window.setTikTokReportPeriod=setReportPeriod;
   window.setTikTokReportDate=setReportSpecificDate;
+  window.setTikTokReportYear=setReportYear;
   window.filterTikTokReportProducts = value => { const query=norm(value); document.querySelectorAll('[data-report-product]').forEach(el=>{el.hidden=!!query&&!String(el.getAttribute('data-report-product')||'').includes(query);}); };
   function render() {
     const host=$('tiktok-report-content'); if(!host) return;
@@ -256,16 +259,20 @@
     // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
     const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
     if(!reportSpecificDate && latestDate) reportSpecificDate=dateKey(latestDate);
+    const years=[...new Set(validDates.map(r=>r._reportDate.getFullYear()))].sort((a,b)=>b-a);
+    if(reportYear===null)reportYear=(latestDate||new Date()).getFullYear();
+    if(!years.includes(reportYear)&&years.length)reportYear=years[0];
     let from=null,to=null;
     const anchor=(reportPeriod==='specific'&&parseReportDate(reportSpecificDate))||latestDate||new Date();
     if(reportPeriod==='day'){from=new Date(anchor);to=new Date(anchor);}
     else if(reportPeriod==='week'){from=new Date(anchor);from.setDate(anchor.getDate()-((anchor.getDay()+6)%7));to=new Date(from);to.setDate(from.getDate()+6);}
     else if(reportPeriod==='month'){from=new Date(anchor.getFullYear(),anchor.getMonth(),1);to=new Date(anchor.getFullYear(),anchor.getMonth()+1,0);}
+    else if(reportPeriod==='year'){from=new Date(reportYear,0,1);to=new Date(reportYear,11,31);}
     else {const d=parseReportDate(reportSpecificDate)||anchor;from=d;to=d;}
     const fromKey=dateKey(from),toKey=dateKey(to);
     let rows=datedRows.filter(r=>r._reportDate && dateKey(r._reportDate)>=fromKey && dateKey(r._reportDate)<=toKey);
     if(!validDates.length) rows=allRows;
-    const rangeLabel=reportPeriod==='day'?'Hari terbaru':reportPeriod==='week'?'Minggu terbaru':reportPeriod==='month'?'Bulan terbaru':new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+    const rangeLabel=reportPeriod==='day'?'Hari terbaru':reportPeriod==='week'?'Minggu terbaru':reportPeriod==='month'?'Bulan terbaru':reportPeriod==='year'?'Tahun '+reportYear:new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
     const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const monthDays = new Date(anchor.getFullYear(), anchor.getMonth()+1, 0).getDate();
     const monthOffset = (monthStart.getDay()+6)%7;
@@ -377,8 +384,9 @@
           <button type="button" onclick="setTikTokReportPeriod('day')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='day'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Hari</button>
           <button type="button" onclick="setTikTokReportPeriod('week')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='week'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Minggu</button>
           <button type="button" onclick="setTikTokReportPeriod('month')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='month'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Bulan</button>
+          <button type="button" onclick="setTikTokReportPeriod('year')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='year'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Tahun</button>
           <span class="flex-1"></span>
-          <label for="tiktok-report-date" class="text-[8px] text-slate-500">Tanggal</label><input id="tiktok-report-date" type="date" value="${esc(reportSpecificDate)}" onchange="setTikTokReportDate(this.value)" class="w-[112px] min-w-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-1 text-[9px] text-white" aria-label="Pilih tanggal laporan">
+          ${reportPeriod==='year'?'<label for="tiktok-report-year" class="text-[8px] text-slate-500">Tahun</label><select id="tiktok-report-year" onchange="setTikTokReportYear(this.value)" class="max-w-[88px] rounded-md border border-slate-700 bg-slate-800 px-1.5 py-1 text-[9px] text-white">'+years.map(y=>'<option value="'+y+'" '+(y===reportYear?'selected':'')+'>'+y+'</option>').join('')+'</select>':'<label for="tiktok-report-date" class="text-[8px] text-slate-500">Tanggal</label><input id="tiktok-report-date" type="date" value="'+esc(reportSpecificDate)+'" onchange="setTikTokReportDate(this.value)" class="w-[112px] min-w-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-1 text-[9px] text-white" aria-label="Pilih tanggal laporan">'}
         </div>
         <div class="mt-1.5 flex items-center justify-between gap-2"><div class="min-w-0"><span class="text-[9px] text-slate-400">Pendapatan</span> <b class="text-[12px] font-bold tabular-nums text-emerald-300">${money(earnings)}</b><span class="ml-1 text-[8px] text-slate-500">· ${number(units)} unit</span></div><button type="button" onclick="toggleTikTokReportPerformance()" class="shrink-0 text-[9px] font-semibold text-sky-300">${reportShowPerformance?'Tutup detail':'Detail performa'} ${reportShowPerformance?'−':'+'}</button></div>
         ${reportShowPerformance?'<div class="mt-1.5 grid grid-cols-2 gap-1">'+metric('GMV',money(gmv),'Nilai transaksi')+metric('Pesanan selesai',number(counts.paid),number(rows.length?Math.round(counts.paid/rows.length*100):0)+'% dari baris','text-emerald-300')+metric('Produk terjual',number(productRows.length),'Produk unik')+financialFields.map(([field,label])=>metric(label,money(sumField(field)),'Total sesuai kolom ekspor',field==='finalEarnings'?'text-emerald-300':'text-sky-300')).join('')+'</div>':''}
