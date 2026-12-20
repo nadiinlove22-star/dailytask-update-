@@ -323,6 +323,13 @@
     const years=[...new Set(validDates.map(r=>r._reportDate.getFullYear()))].sort((a,b)=>b-a);
     if(reportYear===null)reportYear=(latestDate||new Date()).getFullYear();
     if(!years.includes(reportYear)&&years.length)reportYear=years[0];
+    // Ringkasan sebaran tanggal per bulan membantu membedakan bulan yang memang
+    // tidak ada di data sumber dari tanggal yang salah terbaca/bergeser.
+    const monthlyCoverage=Array.from({length:12},(_,month)=>{
+      const monthRows=validDates.filter(r=>r._reportDate.getFullYear()===reportYear&&r._reportDate.getMonth()===month);
+      const orderIds=new Set(monthRows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
+      return {label:new Date(reportYear,month,1).toLocaleDateString('id-ID',{month:'short'}),orders:orderIds.size,rows:monthRows.length};
+    });
     let from=null,to=null;
     const anchor=((reportPeriod==='specific'||reportPeriod==='month')&&parseReportDate(reportSpecificDate))||latestDate||new Date();
     if(reportPeriod==='day'){from=new Date(anchor);to=new Date(anchor);}
@@ -517,7 +524,7 @@
       </section>
       <details class="rounded-xl border border-violet-800/40 bg-violet-950/10 px-2 py-1.5"><summary class="cursor-pointer text-[11px] font-semibold text-violet-200">Analisa AI · Gemini <span class="ml-1 text-[9px] font-normal text-slate-500">${aiReady?'Hasil tersedia':'Buka analisa'}</span></summary><div class="mt-2">${aiPanelHtml}</div></details>
       <details class="rounded-xl border border-slate-800 bg-slate-900/40 px-2 py-1.5"><summary class="cursor-pointer text-[10px] font-medium text-slate-400">Data pesanan asli · ${number(allRows.length)} baris</summary><div class="mt-2">${sourceDetailHtml}</div></details>
-      <details class="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2"><summary class="cursor-pointer text-[11px] font-medium text-slate-300">Detail data sumber</summary><div class="mt-2 grid grid-cols-3 gap-2 text-[10px]"><div><span class="text-slate-500">Content ID</span><p class="font-semibold text-white">${number(contents.size)}</p></div><div><span class="text-slate-500">Kolom</span><p class="font-semibold text-white">${number(report.headers?.length||0)}</p></div><div><span class="text-slate-500">Sheet</span><p class="font-semibold text-white">${number(report.sheets?.length||1)}</p></div></div><p class="mt-2 text-[9px] text-slate-500">Tanggal pesanan terbaca: <b class="text-emerald-300">${number(validDates.length)}</b> dari ${number(allRows.length)} baris · tidak terbaca: <b class="text-amber-300">${number(allRows.length-validDates.length)}</b>. Semua kolom sumber tetap disimpan. File: ${esc(report.sourceName||'TikTok')} · ${esc(report.importedAt||'')}</p></details>
+      <details class="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2"><summary class="cursor-pointer text-[11px] font-medium text-slate-300">Detail data sumber</summary><div class="mt-2 grid grid-cols-3 gap-2 text-[10px]"><div><span class="text-slate-500">Content ID</span><p class="font-semibold text-white">${number(contents.size)}</p></div><div><span class="text-slate-500">Kolom</span><p class="font-semibold text-white">${number(report.headers?.length||0)}</p></div><div><span class="text-slate-500">Sheet</span><p class="font-semibold text-white">${number(report.sheets?.length||1)}</p></div></div><p class="mt-2 text-[9px] text-slate-500">Tanggal pesanan terbaca: <b class="text-emerald-300">${number(validDates.length)}</b> dari ${number(allRows.length)} baris · tidak terbaca: <b class="text-amber-300">${number(allRows.length-validDates.length)}</b>. Semua kolom sumber tetap disimpan.</p><p class="mt-1 text-[9px] text-slate-500">Sebaran ${reportYear}: ${monthlyCoverage.map(m=>esc(m.label)+' '+number(m.orders)+' pesanan ('+number(m.rows)+' baris)').join(' · ')}</p><p class="mt-1 text-[8px] text-slate-600">File: ${esc(report.sourceName||'TikTok')} · ${esc(report.importedAt||'')}</p></details>
       <div class="flex justify-end"><button type="button" onclick="clearTikTokReport()" class="px-2 py-1 text-[10px] text-rose-400">Hapus laporan</button></div>`;
     lastRenderedReportState = renderState;
   }
