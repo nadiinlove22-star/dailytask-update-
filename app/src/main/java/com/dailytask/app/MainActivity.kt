@@ -44,9 +44,14 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val updatePrefs by lazy { getSharedPreferences("daily_task_ota", MODE_PRIVATE) }
+    // App-owned storage stays inside Android/data/<package>/files and needs no
+    // broad storage permission. User data remains in IndexedDB/Supabase.
+    private val appStorageRoot by lazy { File(filesDir, "daily-task") }
+    private val appCacheDir by lazy { File(appStorageRoot, "cache") }
+    private val appBackupDir by lazy { File(appStorageRoot, "backup") }
     private val otaRoot by lazy { File(filesDir, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
-    private val backupWebDir by lazy { File(otaRoot, "previous") }
+    private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
     @Volatile private var pendingUpdateVersion: String? = null
     @Volatile private var rollbackInProgress = false
     @Volatile private var lastUpdateCheckAt = 0L
@@ -99,7 +104,7 @@ class MainActivity : Activity() {
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webView, true)
+            setAcceptThirdPartyCookies(webView, false)
         }
 
         webView.settings.apply {
@@ -107,7 +112,7 @@ class MainActivity : Activity() {
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = true
-            javaScriptCanOpenWindowsAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setSupportZoom(false)
             builtInZoomControls = false
@@ -116,6 +121,11 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
         }
 
         webView.addJavascriptInterface(ReportDownloadBridge(), "DailyTaskNative")
@@ -189,7 +199,7 @@ class MainActivity : Activity() {
                 return when {
                     uri.host == "cdn.tailwindcss.com" ->
                         WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/tailwindcss.js"))
-                    uri.host == "cdn.jsdelivr.net" && uri.path?.startsWith("/npm/@supabase/supabase-js@2") == true ->
+                    uri.host == "cdn.jsdelivr.net" && uri.path == "/npm/@supabase/supabase-js@2.120.1" ->
                         WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/supabase.js"))
                     else -> null
                 }
@@ -197,15 +207,16 @@ class MainActivity : Activity() {
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                if (uri.host == ASSET_HOST) return false
-                return when (uri.scheme) {
-                    "https", "http" -> false
-                    else -> {
-                        try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
-                        catch (_: Exception) { }
-                        true
-                    }
+                if (uri.host == ASSET_HOST && uri.scheme == "https") return false
+                // Never render arbitrary websites inside the privileged WebView:
+                // the native JavaScript bridge must only be reachable by our app shell.
+                if (uri.scheme == "https") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
+                    return true
                 }
+                if (uri.scheme == "http") return true
+                try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
+                return true
             }
 
             override fun onReceivedError(
@@ -252,6 +263,33 @@ class MainActivity : Activity() {
             webView.pauseTimers()
         }
         super.onPause()
+    }
+
+    /**
+     * Prepare the app-private directory layout. No external-storage permission is
+     * required and Android removes these files only when the app is uninstalled
+     * or its app data is cleared.
+     */
+    private fun initializeAppStorage() {
+        val legacyOtaBackup = File(otaRoot, "previous")
+        listOf(appStorageRoot, appCacheDir, appBackupDir, otaRoot).forEach { directory ->
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("Tidak bisa membuat direktori privat Daily Task: ${directory.name}")
+            }
+            if (!directory.isDirectory) {
+                throw IllegalStateException("Lokasi penyimpanan Daily Task bukan direktori: ${directory.name}")
+            }
+        }
+        // Preserve an OTA rollback copy created by older app versions.
+        if (!backupWebDir.exists() && legacyOtaBackup.isDirectory) {
+            if (!legacyOtaBackup.renameTo(backupWebDir)) {
+                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama belum dapat dipindahkan; tetap dipertahankan.")
+            }
+        }
+        android.util.Log.i(
+            "DailyTaskStorage",
+            "Penyimpanan privat siap: cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}"
+        )
     }
 
     private fun serveAppAsset(path: String, apkAssets: WebViewAssetLoader.AssetsPathHandler): WebResourceResponse? {

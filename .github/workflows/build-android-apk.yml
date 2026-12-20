@@ -7,6 +7,8 @@ on:
       - android-wrapper
       - offline-first
       - performance-native-v2
+      - private-storage-layout
+      - security-no-gallery
     paths:
       # APK builds are reserved for native Android / build-system changes.
       # JavaScript and web UI changes continue through the OTA workflow.
@@ -34,16 +36,16 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Check offline JavaScript syntax
-        run: node --check js/offline.js && node --check js/tiktok-reports.js && node --check js/ui.js && node --check js/advanced.js && node --check js/app.js && node --check js/gallery.js && node --check sw.js && node --check tests/offline-layer.test.cjs && node --check tests/performance-cache.test.cjs && node --check js/performance.js
+        run: node --check js/offline.js && node --check js/tiktok-reports.js && node --check js/ui.js && node --check js/advanced.js && node --check js/app.js && node --check sw.js && node --check tests/offline-layer.test.cjs && node --check tests/performance-cache.test.cjs && node --check tests/security-no-gallery.test.cjs && node --check js/performance.js
       - name: Test offline persistence and sync behavior
-        run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs && node tests/performance-cache.test.cjs
+        run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs && node tests/performance-cache.test.cjs && node tests/security-no-gallery.test.cjs
       - name: Package web app and offline runtime into APK
         run: |
           mkdir -p app/src/main/assets/www/vendor app/src/main/assets/vendor
           cp index.html manifest.json sw.js app/src/main/assets/www/
           cp -R js app/src/main/assets/www/
           curl -fL --retry 3 "https://cdn.tailwindcss.com" -o app/src/main/assets/vendor/tailwindcss.js
-          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" -o app/src/main/assets/vendor/supabase.js
+          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" -o app/src/main/assets/vendor/supabase.js
           curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -o app/src/main/assets/www/vendor/xlsx.full.min.js
           test -s app/src/main/assets/www/index.html
           test -s app/src/main/assets/www/js/offline.js
