@@ -387,8 +387,33 @@
       trendMap.set(key,item);
     });
     const trendProducts=[...trendMap.values()].map(p=>({name:p.name,noteId:p.noteId,firstSeen:p.firstSeen?dateKey(p.firstSeen):'',lastSeen:p.lastSeen?dateKey(p.lastSeen):'',currentOrders:p.currentOrders.size,previousOrders:p.previousOrders.size,currentUnits:p.currentUnits,previousUnits:p.previousUnits,currentGmv:p.currentGmv,previousGmv:p.previousGmv,currentEarnings:p.currentEarnings,previousEarnings:p.previousEarnings,videoCount:p.videoIds.size,currentRows:p.currentRows,previousRows:p.previousRows,scheduleUploadSlots:p.noteId?scheduleForAI.filter(x=>String(x.noteId)===p.noteId).length:0})).sort((a,b)=>(b.currentEarnings+b.previousEarnings)-(a.currentEarnings+a.previousEarnings)||(b.currentOrders+b.previousOrders)-(a.currentOrders+a.previousOrders)).slice(0,80);
+    // Keputusan laku/tidak laku selalu memakai seluruh riwayat impor, terlepas dari filter tanggal layar.
+    const lifetimeMap=new Map();
+    datedRows.forEach(row=>{
+      const rawName=String(row.product||'').trim();if(!rawName)return;
+      const mappedId=aiMapping[rawName];const matched=mappedId?notes.find(n=>String(n.id)===String(mappedId)):matchNoteName(rawName,notes);
+      const key=matched?'note:'+matched.id:(row.productId?'id:'+row.productId:'name:'+norm(rawName));
+      const item=lifetimeMap.get(key)||{name:matched?.name||rawName,noteId:matched?String(matched.id):'',orders:new Set(),paidOrders:new Set(),units:0,paidUnits:0,gmv:0,earnings:0,videoIds:new Set(),rows:0,firstSeen:null,lastSeen:null};
+      if(row.orderId)item.orders.add(String(row.orderId));
+      if(statusGroup(row.status)==='paid'){if(row.orderId)item.paidOrders.add(String(row.orderId));item.paidUnits+=row.quantity;}
+      item.units+=row.quantity;item.gmv+=row.gmv;item.earnings+=row.finalEarnings||row.actualCommission||row.estimatedCommission;item.rows++;
+      if(row.contentId)item.videoIds.add(String(row.contentId));
+      const d=row._reportDate;if(d){if(!item.firstSeen||d<item.firstSeen)item.firstSeen=d;if(!item.lastSeen||d>item.lastSeen)item.lastSeen=d;}
+      lifetimeMap.set(key,item);
+    });
+    const lifetimeProducts=[...lifetimeMap.values()].map(p=>({
+      name:p.name,noteId:p.noteId,firstSeen:p.firstSeen?dateKey(p.firstSeen):'',lastSeen:p.lastSeen?dateKey(p.lastSeen):'',
+      lifetimeOrders:p.orders.size,lifetimePaidOrders:p.paidOrders.size,lifetimeUnits:p.units,lifetimePaidUnits:p.paidUnits,
+      lifetimeGmv:p.gmv,lifetimeEarnings:p.earnings,lifetimeVideoCount:p.videoIds.size,lifetimeRows:p.rows,
+      currentOrders:0,previousOrders:0,currentUnits:0,previousUnits:0,currentGmv:0,previousGmv:0,currentEarnings:0,previousEarnings:0,
+      videoCount:p.videoIds.size,scheduleUploadSlots:p.noteId?scheduleForAI.filter(x=>String(x.noteId)===p.noteId).length:0
+    })).sort((a,b)=>b.lifetimePaidOrders-a.lifetimePaidOrders||b.lifetimeEarnings-a.lifetimeEarnings||b.lifetimeOrders-a.lifetimeOrders).slice(0,80);
+    const lifetimeNoteIds=new Set(lifetimeProducts.map(p=>p.noteId).filter(Boolean));
+    const captionSamples=scheduleForAI.filter(log=>lifetimeNoteIds.has(String(log.noteId))&&log.caption&&['tiktok','shopee'].includes(String(log.platform||'').toLowerCase()))
+      .sort((a,b)=>String(b.uploadedAt||b.copiedAt||'').localeCompare(String(a.uploadedAt||a.copiedAt||'')))
+      .slice(0,90).map(log=>({dateKey:String(log.dateKey||''),time:String(log.time||''),platform:String(log.platform||'').toLowerCase(),caption:String(log.caption||'').slice(0,2400),variationIndex:Number.isInteger(log.variationIndex)?log.variationIndex:null}));
     const importedDates=datedRows.map(r=>r._reportDate).filter(Boolean).sort((a,b)=>a-b);
-    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',previousPeriod:previousFromKey+' s.d. '+previousToKey,previousPeriodAvailable:!!(importedDates.length&&importedDates[0]<=previousTo&&importedDates[importedDates.length-1]>=previousFrom),importedCoverage:importedDates.length?{from:dateKey(importedDates[0]),to:dateKey(importedDates[importedDates.length-1])}:null,totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:trendProducts,captionSamples:[]};
+    const aiInput={period:'sepanjang masa berdasarkan seluruh laporan yang diimpor; tren periode terpilih: '+rangeLabel+' ('+fromKey+' s.d. '+toKey+')',previousPeriod:previousFromKey+' s.d. '+previousToKey,previousPeriodAvailable:!!(importedDates.length&&importedDates[0]<=previousTo&&importedDates[importedDates.length-1]>=previousFrom),importedCoverage:importedDates.length?{from:dateKey(importedDates[0]),to:dateKey(importedDates[importedDates.length-1])}:null,totals:{rows:allRows.length,uniqueOrders:new Set(allRows.map(r=>r.orderId).filter(Boolean)).size,units:allRows.reduce((s,r)=>s+r.quantity,0),gmv:allRows.reduce((s,r)=>s+r.gmv,0),earnings:datedRows.filter(r=>statusGroup(r.status)==='paid').reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0)},statuses:{paid:allRows.filter(r=>statusGroup(r.status)==='paid').length,processing:allRows.filter(r=>statusGroup(r.status)==='processing').length,waiting:allRows.filter(r=>statusGroup(r.status)==='waiting').length,excluded:allRows.filter(r=>statusGroup(r.status)==='excluded').length,other:allRows.filter(r=>statusGroup(r.status)==='other').length},products:lifetimeProducts,periodProducts:trendProducts,captionSamples};
     const aiFingerprint=JSON.stringify(aiInput);
     const aiCache=progressData?.__tiktokReportAiAnalysis;
     const aiReady=aiCache?.fingerprint===aiFingerprint;
