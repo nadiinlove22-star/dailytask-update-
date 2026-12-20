@@ -9,6 +9,7 @@ const perf = read('js/performance.js');
 const sw = read('sw.js');
 const manifest = read('app/src/main/AndroidManifest.xml');
 const native = read('app/src/main/java/com/dailytask/app/MainActivity.kt');
+const androidWorkflow = read('.github/workflows/build-android-apk.yml');
 
 assert.doesNotMatch(html, /tab-gallery|nav-gallery|gallery-preview|gallery\.js/i);
 assert.doesNotMatch(ui, /gallery/i);
@@ -25,6 +26,10 @@ assert.match(native, /copyAssetTree\("", staging\)/);
 assert.match(native, /File\(appResourceDir, path\)/);
 assert.match(native, /File\(staging, "layout"\)\.mkdirs\(\)/);
 assert.match(native, /File\(staging, "themes"\)\.mkdirs\(\)/);
+assert.match(androidWorkflow, /\.\/vendor\/tailwindcss\.js/);
+assert.match(androidWorkflow, /\.\/vendor\/supabase\.js/);
+assert.match(androidWorkflow, /assets\/www\/vendor\/tailwindcss\.js/);
+assert.match(androidWorkflow, /assets\/www\/vendor\/supabase\.js/);
 assert.match(native, /private val otaRoot by lazy \{ File\(appStorageRoot, "web-ota"\) \}/, "OTA staging and rollback must share the app-private volume");
 const onCreate = native.slice(native.indexOf("override fun onCreate"), native.indexOf("override fun onResume"));
 assert.match(onCreate, /initializeAppStorage\(\)/, 'private Android storage must be initialized during app startup');
