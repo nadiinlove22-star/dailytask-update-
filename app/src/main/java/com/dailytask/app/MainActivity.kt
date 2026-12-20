@@ -94,6 +94,11 @@ class MainActivity : Activity() {
             setBackgroundColor(android.graphics.Color.rgb(16, 20, 18))
             overScrollMode = View.OVER_SCROLL_NEVER
         }
+        // Keep Chromium's renderer important while the app is visible. This is
+        // API 26+; older devices keep the platform default.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+        }
         offlineView = TextView(this).apply {
             text = "Daily Task\n\nAplikasi lokal tidak dapat dibuka. Tutup lalu buka kembali aplikasi."
             textSize = 16f
@@ -300,16 +305,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::webView.isInitialized) {
-            webView.onResume()
-            webView.resumeTimers()
+        if (::webView.isInitialized && !rendererGone) {
+            runCatching { webView.onResume(); webView.resumeTimers() }
+                .onFailure { android.util.Log.w("DailyTaskWebView", "WebView gagal resume; Activity akan dipulihkan.", it) }
         }
     }
 
     override fun onPause() {
-        if (::webView.isInitialized) {
-            webView.onPause()
-            webView.pauseTimers()
+        if (::webView.isInitialized && !rendererGone) {
+            runCatching { webView.onPause(); webView.pauseTimers() }
+                .onFailure { android.util.Log.w("DailyTaskWebView", "WebView gagal pause.", it) }
         }
         super.onPause()
     }
@@ -747,9 +752,15 @@ class MainActivity : Activity() {
     }
 
     private fun showApp() {
+        if (rendererGone || isFinishing || isDestroyed) return
         offlineView.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        webView.loadUrl(HOME_URL)
+        runCatching { webView.loadUrl(HOME_URL) }
+            .onFailure {
+                android.util.Log.e("DailyTaskWebView", "Gagal memuat ulang halaman utama.", it)
+                offlineView.text = "Daily Task tidak dapat memuat tampilan. Tutup lalu buka kembali aplikasi."
+                offlineView.visibility = View.VISIBLE
+            }
     }
 
     @Deprecated("Deprecated in Android")
@@ -778,8 +789,9 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
-        else super.onBackPressed()
+        if (::webView.isInitialized && !rendererGone && runCatching { webView.canGoBack() }.getOrDefault(false)) {
+            runCatching { webView.goBack() }.onFailure { super.onBackPressed() }
+        } else super.onBackPressed()
     }
 
     override fun onDestroy() {
