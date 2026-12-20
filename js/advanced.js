@@ -1552,7 +1552,7 @@
       const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
       const startDate=affiliateGridStartDate(), sequenceByDay=new Map();
       Object.keys(doneSlots).forEach(key=>{
-        if(doneSlots[key]!==true||!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}:\\d{2}$/.test(key)) return;
+        if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return;
         const split=key.split('_'), dateKey=split[0], time=split[1], code=slotProducts[key];
         let noteId='';
         if(code) {
