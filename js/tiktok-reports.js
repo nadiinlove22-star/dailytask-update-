@@ -107,7 +107,7 @@
       estimatedCommission:numeric(get('estimatedCommission')),
       actualCommission:numeric(get('actualCommission')),
       tax:numeric(get('tax')), finalEarnings:numeric(get('finalEarnings')),
-      orderDate:String(get('orderDate')||'').trim(), payoutDate:String(get('payoutDate')||'').trim(),
+      orderDate:reportDateISO(get('orderDate')), payoutDate:reportDateISO(get('payoutDate')),
       store:String(get('store')||'').trim(),
       raw:row
     };
@@ -231,6 +231,10 @@
   let lastRenderedReportState = null;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
+    const makeDate=(y,mo,day)=>{
+      const d=new Date(y,mo-1,day);
+      return d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;
+    };
     if(value instanceof Date&&!isNaN(value))return new Date(value.getFullYear(),value.getMonth(),value.getDate());
     if(typeof value==='number'&&Number.isFinite(value)&&value>20000&&value<80000){
       const d=new Date(Date.UTC(1899,11,30)+Math.floor(value)*86400000);
@@ -238,11 +242,28 @@
     }
     const raw=String(value??'').trim();if(!raw)return null;
     if(/^\d{5}(?:\.\d+)?$/.test(raw)){const serial=Number(raw);if(serial>20000&&serial<80000)return parseReportDate(serial);}
-    let m=raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if(m){const y=+m[1],mo=+m[2],day=+m[3],d=new Date(y,mo-1,day);return d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;}
-    m=raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
-    if(m){let y=+m[3];if(y<100)y+=2000;const mo=+m[2],day=+m[1],d=new Date(y,mo-1,day);return d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;}
+    let m=raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]|$)/);
+    if(m)return makeDate(+m[1],+m[2],+m[3]);
+    m=raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:\D|$)/);
+    if(m){
+      let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;
+      // Indonesia exports are day-first. If only the second component can be a day,
+      // recognize US month-first exports instead of silently dropping the row.
+      let day=a,month=b;
+      if(a<=12&&b>12){month=a;day=b;}
+      return makeDate(y,month,day);
+    }
+    // Localized month names commonly found in CSV exports.
+    const monthNames={jan:1,january:1,januari:1,feb:2,february:2,februari:2,mar:3,march:3,maret:3,apr:4,april:4,may:5,mei:5,jun:6,june:6,juni:6,jul:7,july:7,juli:7,aug:8,august:8,agu:8,agustus:8,sep:9,september:9,oct:10,okt:10,october:10,oktober:10,nov:11,november:11,dec:12,des:12,december:12,desember:12};
+    m=raw.toLowerCase().match(/^(\d{1,2})[\s-]+([a-z]+)[\s,-]+(\d{4})/i);
+    if(m&&monthNames[m[2]])return makeDate(+m[3],monthNames[m[2]],+m[1]);
+    m=raw.toLowerCase().match(/^([a-z]+)[\s-]+(\d{1,2})[\s,]+(\d{4})/i);
+    if(m&&monthNames[m[1]])return makeDate(+m[3],monthNames[m[1]],+m[2]);
     const d=new Date(raw);return isNaN(d)?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  }
+  function reportDateISO(value){
+    const d=parseReportDate(value);
+    return d?dateKey(d):String(value??'').trim();
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
   function setReportPeriod(period){reportPeriod=period;render();}
@@ -543,7 +564,7 @@
           const sheet=workbook.Sheets[sheetName];if(!sheet||!sheet['!ref'])continue;
           const range=XLSX.utils.decode_range(sheet['!ref']);
           const cellAt=(r,ci)=>sheet[XLSX.utils.encode_cell({r,c:ci})];
-          const cellText=cell=>cell?(cell.v instanceof Date?XLSX.utils.format_cell(cell):String(cell.w??XLSX.utils.format_cell(cell)??cell.v??'')):'';
+          const cellText=cell=>cell?(cell.v instanceof Date?reportDateISO(cell.v):String(cell.w??XLSX.utils.format_cell(cell)??cell.v??'')):'';
           let headerRow=-1;
           for(let ri=range.s.r;ri<=Math.min(range.e.r,range.s.r+30);ri++){
             const vals=[];for(let ci=range.s.c;ci<=range.e.c;ci++)vals.push(cellText(cellAt(ri,ci)).trim());
@@ -584,7 +605,22 @@
       const old=currentReport();
       const map=new Map((old?.rows||[]).map(r=>[recordKey(r),r]));
       let added=0,updated=0;
-      for(const r of incoming){const k=recordKey(r);if(map.has(k))updated++;else added++;map.set(k,r);}
+      for(const r of incoming){
+        const k=recordKey(r),previous=map.get(k);
+        if(previous){
+          updated++;
+          // Keep an already-valid historical date and non-empty fields when a later export
+          // omits or formats a value differently; combine raw source columns for auditability.
+          const mergedRaw={...(previous.raw||{}),...(r.raw||{})};
+          const merged={...previous,...r,raw:mergedRaw};
+          if(!parseReportDate(r.orderDate)&&parseReportDate(previous.orderDate))merged.orderDate=reportDateISO(previous.orderDate);
+          if(!parseReportDate(r.payoutDate)&&parseReportDate(previous.payoutDate))merged.payoutDate=reportDateISO(previous.payoutDate);
+          for(const field of ['productId','productUrl','sku','contentId','orderType','status','store']){
+            if(!String(merged[field]??'').trim()&&String(previous[field]??'').trim())merged[field]=previous[field];
+          }
+          map.set(k,merged);
+        }else{added++;map.set(k,r);}
+      }
       const rows=[...map.values()];
       progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),headers,rows,sheets:sourceSheets};
       const saved=typeof saveData==='function'?await saveData():false;
