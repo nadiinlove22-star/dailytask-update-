@@ -44,12 +44,13 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val updatePrefs by lazy { getSharedPreferences("daily_task_ota", MODE_PRIVATE) }
-    // App-owned storage stays inside Android/data/<package>/files and needs no
-    // broad storage permission. User data remains in IndexedDB/Supabase.
-    private val appStorageRoot by lazy { File(filesDir, "daily-task") }
-    private val appCacheDir by lazy { File(appStorageRoot, "cache") }
-    private val appBackupDir by lazy { File(appStorageRoot, "backup") }
-    private val otaRoot by lazy { File(filesDir, "web-ota") }
+    // App-owned storage is created under Android/data/<package>/files/daily-task
+    // when available, with an internal-private fallback and no broad permission.
+    // User records remain in IndexedDB/Supabase.
+    private lateinit var appStorageRoot: File
+    private lateinit var appCacheDir: File
+    private lateinit var appBackupDir: File
+    private val otaRoot by lazy { File(appStorageRoot, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
     private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
     @Volatile private var pendingUpdateVersion: String? = null
@@ -67,6 +68,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initializeAppStorage()
 
         val apkAssets = WebViewAssetLoader.AssetsPathHandler(this)
         assetLoader = WebViewAssetLoader.Builder()
@@ -271,24 +273,72 @@ class MainActivity : Activity() {
      * or its app data is cleared.
      */
     private fun initializeAppStorage() {
-        val legacyOtaBackup = File(otaRoot, "previous")
-        listOf(appStorageRoot, appCacheDir, appBackupDir, otaRoot).forEach { directory ->
-            if (!directory.exists() && !directory.mkdirs()) {
-                throw IllegalStateException("Tidak bisa membuat direktori privat Daily Task: ${directory.name}")
-            }
-            if (!directory.isDirectory) {
-                throw IllegalStateException("Lokasi penyimpanan Daily Task bukan direktori: ${directory.name}")
+        val externalBase = getExternalFilesDir(null)
+        val candidates = listOfNotNull(
+            externalBase?.let { File(it, "daily-task") },
+            File(filesDir, "daily-task")
+        ).distinct()
+
+        var selectedRoot: File? = null
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                val cache = File(candidate, "cache")
+                val backup = File(candidate, "backup")
+                val candidateOtaRoot = File(candidate, "web-ota")
+                listOf(candidate, cache, backup, candidateOtaRoot).forEach { directory ->
+                    if (!directory.exists() && !directory.mkdirs()) {
+                        throw IllegalStateException("Tidak bisa membuat direktori: ${directory.absolutePath}")
+                    }
+                    if (!directory.isDirectory) {
+                        throw IllegalStateException("Lokasi bukan direktori: ${directory.absolutePath}")
+                    }
+                }
+                selectedRoot = candidate
+                break
+            } catch (error: Exception) {
+                lastError = error
+                android.util.Log.w("DailyTaskStorage", "Lokasi penyimpanan tidak tersedia: ${candidate.absolutePath}", error)
             }
         }
-        // Preserve an OTA rollback copy created by older app versions.
-        if (!backupWebDir.exists() && legacyOtaBackup.isDirectory) {
-            if (!legacyOtaBackup.renameTo(backupWebDir)) {
-                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama belum dapat dipindahkan; tetap dipertahankan.")
+
+        val root = selectedRoot ?: throw IllegalStateException(
+            "Penyimpanan privat Daily Task tidak dapat disiapkan.",
+            lastError
+        )
+        appStorageRoot = root
+        appCacheDir = File(root, "cache")
+        appBackupDir = File(root, "backup")
+
+        // Migrate existing OTA data from the previous internal layout. Copy
+        // individual directories into the already-created destination root, then
+        // remove the old source only after a successful copy.
+        val legacyOtaRoot = File(filesDir, "web-ota")
+        val legacyBackup = File(File(filesDir, "daily-task/backup"), "ota-previous")
+        val migrations = listOf(
+            legacyBackup to backupWebDir,
+            File(legacyOtaRoot, "active") to activeWebDir,
+            File(legacyOtaRoot, "previous") to backupWebDir
+        )
+        migrations.forEach { (source, destination) ->
+            if (source.isDirectory && !destination.exists() &&
+                source.canonicalPath != destination.canonicalPath) {
+                try {
+                    source.copyRecursively(destination, overwrite = false)
+                    source.deleteRecursively()
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "DailyTaskStorage",
+                        "Data lama tetap dipertahankan di ${source.absolutePath}",
+                        error
+                    )
+                }
             }
         }
+
         android.util.Log.i(
             "DailyTaskStorage",
-            "Penyimpanan privat siap: cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}"
+            "Penyimpanan privat siap: root=${appStorageRoot.absolutePath}, cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}"
         )
     }
 

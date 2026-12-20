@@ -66,19 +66,6 @@
     if (badge) badge.innerText = message;
   }
 
-  function repaint(callback) {
-    [
-      () => window.renderNotes && window.renderNotes(),
-      () => window.renderAnalysisTab && window.renderAnalysisTab(),
-      () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()
-    ].forEach(render => {
-      try { render(); } catch (err) { console.error('Gagal memperbarui tampilan data:', err); }
-    });
-    if (typeof callback === 'function') {
-      try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi:', err); }
-    }
-  }
-
   function applySnapshot(snapshot) {
     tasks = Array.isArray(snapshot.tasks) ? safeClone(snapshot.tasks, []) : [];
     progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object'
@@ -86,6 +73,38 @@
     userName = snapshot.user_name || (currentUser && currentUser.email
       ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
+    if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
+  }
+
+  function repaint(callback) {
+    if (typeof callback === 'function') {
+      try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi:', err); }
+      return;
+    }
+
+    let activeTab = 'tasks';
+    try {
+      const candidate = localStorage.getItem('dailyTaskActiveTab');
+      if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) {
+        activeTab = candidate;
+      }
+    } catch (_) {}
+
+    const renderers = {
+      tasks: () => window.renderTodoList && window.renderTodoList(),
+      notes: () => window.renderNotes && window.renderNotes(),
+      analysis: () => window.renderAnalysisTab && window.renderAnalysisTab(),
+      reports: () => window.renderTikTokReport && window.renderTikTokReport(),
+      stats: () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()
+    };
+    if (activeTab === 'settings') return;
+    try {
+      if (window.DailyTaskPerformance && !window.DailyTaskPerformance.shouldRender(activeTab)) return;
+      const render = renderers[activeTab];
+      if (render) render();
+    } catch (err) {
+      console.error('Gagal memperbarui tab aktif:', err);
+    }
   }
 
   async function syncLocalSnapshot() {

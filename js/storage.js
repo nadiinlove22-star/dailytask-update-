@@ -82,29 +82,11 @@ async function loadDataFromSupabase(callback) {
         // A transport/runtime exception must not leave the app stuck before UI initialization.
     }
 
-    // Repaint data-driven tabs only after the cloud payload has been assigned.
-    // Each view is isolated so one rendering error cannot prevent the other tabs from loading.
-    [
-        ['Catatan', () => window.renderNotes && window.renderNotes()],
-        ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
-        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()],
-        ['Laporan', () => window.renderTikTokReport && window.renderTikTokReport()]
-    ].forEach(([label, render]) => {
-        try { render(); } catch (err) { console.error('Gagal merender tab ' + label + ':', err); }
-    });
-
+    // The caller's callback switches to and renders the active tab.
+    // Avoid eagerly rendering every hidden tab during startup or login.
     if (callback) {
         try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi aplikasi:', err); }
     }
-    // Run one final paint after the tab switch callback so the active view always reflects cloud state.
-    [
-        ['Catatan', () => window.renderNotes && window.renderNotes()],
-        ['Analisa', () => window.renderAnalysisTab && window.renderAnalysisTab()],
-        ['Jadwal', () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()],
-        ['Laporan', () => window.renderTikTokReport && window.renderTikTokReport()]
-    ].forEach(([label, render]) => {
-        try { render(); } catch (err) { console.error('Gagal merender ulang tab ' + label + ':', err); }
-    });
 }
 
 async function handleLogout() {
