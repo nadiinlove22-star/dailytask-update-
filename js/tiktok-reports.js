@@ -130,7 +130,19 @@
     const units=rows.reduce((n,r)=>n+(Number(r.quantity)||0),0), gmv=rows.reduce((n,r)=>n+(Number(r.gmv)||0),0);
     const earnings=rows.reduce((n,r)=>n+(Number(r.finalEarnings)||Number(r.actualCommission)||Number(r.estimatedCommission)||0),0);
     const statuses={paid:0,processing:0,waiting:0,excluded:0,other:0}; rows.forEach(r=>statuses[statusGroup(r.status)]++);
-    return {period:'seluruh periode laporan yang diimpor',totals:{rows:rows.length,uniqueOrders:orders.size,units,gmv,earnings},statuses,products:rows.length?[{name:note.name,orders:orders.size,units,gmv,earnings}]:[]};
+    const paidRows=rows.filter(r=>statusGroup(r.status)==='paid');
+    const paidOrders=new Set(paidRows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
+    const paidUnits=paidRows.reduce((n,r)=>n+(Number(r.quantity)||0),0);
+    const videoMap=new Map();
+    for(const row of paidRows){
+      const id=String(row.contentId||'').trim(); if(!id)continue;
+      const video=videoMap.get(id)||{contentId:id,url:contentTikTokUrl(id),orders:new Set(),units:0};
+      if(row.orderId)video.orders.add(String(row.orderId));
+      video.units+=Number(row.quantity)||0;
+      videoMap.set(id,video);
+    }
+    const paidVideos=[...videoMap.values()].map(v=>({contentId:v.contentId,url:v.url,orders:v.orders.size,units:v.units})).sort((a,b)=>b.orders-a.orders||b.units-a.units);
+    return {period:'seluruh periode laporan yang diimpor',totals:{rows:rows.length,uniqueOrders:orders.size,units,gmv,earnings},statuses,paidTotals:{orders:paidOrders.size,units:paidUnits,rows:paidRows.length,withoutVideoId:paidRows.filter(r=>!r.contentId).length},paidVideos,products:rows.length?[{name:note.name,orders:orders.size,units,gmv,earnings,paidOrders:paidOrders.size,paidUnits}]:[]};
   };
   function statusGroup(status) {
     const s=norm(status);
