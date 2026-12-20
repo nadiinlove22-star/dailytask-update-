@@ -50,6 +50,18 @@
     const id=match?match[1]:raw;
     return /^\d{6,32}$/.test(id) ? 'https://shop.tiktok.com/view/product/'+id : '';
   };
+  // TikTok Content ID memuat timestamp Snowflake. Ini memberi perkiraan waktu unggah tanpa API.
+  const contentIdPublishDate = value => {
+    const raw=String(value??'').trim();
+    if(!/^\\d{18,20}$/.test(raw)) return null;
+    try {
+      const millis=Number(BigInt(raw)>>32n);
+      const date=new Date(Date.UTC(2018,0,1)+millis);
+      const year=date.getUTCFullYear();
+      return Number.isFinite(date.getTime()) && year>=2018 && year<=new Date().getFullYear()+1 ? date : null;
+    } catch (_) { return null; }
+  };
+  const formatPublishDate = value => value ? new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(value)+' WIB' : 'Tanggal unggah tidak terbaca dari ID';
   const contentTikTokUrl = value => {
     const raw=String(value??'').trim(); if(!raw)return '';
     const existing=safeTikTokUrl(raw); if(existing)return existing;
@@ -312,7 +324,7 @@
     for(const r of rows){
       if(!r.contentId)continue;
       const id=String(r.contentId).trim();if(!id)continue;
-      const item=videoStats.get(id)||{id,url:contentTikTokUrl(id),orders:new Set(),products:new Set(),units:0,gmv:0,earnings:0,paidEarnings:0,rows:0};
+      const item=videoStats.get(id)||{id,url:contentTikTokUrl(id),publishedAt:contentIdPublishDate(id),orders:new Set(),products:new Set(),units:0,gmv:0,earnings:0,paidEarnings:0,rows:0};
       if(r.orderId)item.orders.add(r.orderId);
       if(r.product)item.products.add(r.product);
       item.units+=r.quantity;item.gmv+=r.gmv;item.rows++;
@@ -366,7 +378,7 @@
       </section>
       <section class="rounded-xl border border-sky-900/50 bg-slate-900/60 p-2">
         <div class="mb-1.5 flex items-center justify-between gap-2"><div><p class="text-[11px] font-semibold text-white">Performa per video</p><p class="text-[9px] text-slate-500">Diurutkan dari jumlah pesanan unik, lalu komisi selesai.</p></div><span class="text-[9px] text-sky-300">${number(videoRows.length)} video</span></div>
-        ${videoRows.length?'<div class="divide-y divide-slate-800">'+videoRows.map((v,i)=>'<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">'+(i+1)+'.</span><div class="min-w-0 flex-1"><p class="truncate text-[10px] font-semibold text-sky-300">Content ID '+esc(v.id)+'</p><p class="text-[9px] text-slate-400">'+number(v.orders.size)+' pesanan · '+number(v.units)+' unit · '+number(v.products.size)+' produk</p><p class="text-[9px] text-slate-500">'+(v.products.size?[...v.products].slice(0,2).map(esc).join(' · '):'Nama produk tidak tersedia')+'</p></div><div class="shrink-0 text-right">'+(v.url?'<button type="button" data-tiktok-open="'+esc(v.url)+'" class="mb-1 rounded bg-sky-500/10 px-2 py-1 text-[9px] font-semibold text-sky-300">Buka video ↗</button>':'')+'<p class="text-[10px] font-semibold text-emerald-300">'+money(v.paidEarnings)+'</p><p class="text-[8px] text-slate-500">komisi selesai</p></div></div>').join('')+'</div>':'<p class="rounded-lg border border-dashed border-slate-700 p-2 text-[10px] text-slate-400">Belum ada Content ID pada periode ini.</p>'}
+        ${videoRows.length?'<div class="divide-y divide-slate-800">'+videoRows.map((v,i)=>'<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">'+(i+1)+'.</span><div class="min-w-0 flex-1"><p class="truncate text-[10px] font-semibold text-sky-300">Content ID '+esc(v.id)+'</p><p class="text-[9px] font-medium text-amber-300">Posting: '+esc(formatPublishDate(v.publishedAt))+'</p><p class="text-[9px] text-slate-400">'+number(v.orders.size)+' pesanan · '+number(v.units)+' unit · '+number(v.products.size)+' produk</p><p class="text-[9px] text-slate-500">'+(v.products.size?[...v.products].slice(0,2).map(esc).join(' · '):'Nama produk tidak tersedia')+'</p></div><div class="shrink-0 text-right">'+(v.url?'<button type="button" data-tiktok-open="'+esc(v.url)+'" class="mb-1 rounded bg-sky-500/10 px-2 py-1 text-[9px] font-semibold text-sky-300">Buka video ↗</button>':'')+'<p class="text-[10px] font-semibold text-emerald-300">'+money(v.paidEarnings)+'</p><p class="text-[8px] text-slate-500">komisi selesai</p></div></div>').join('')+'</div>':'<p class="rounded-lg border border-dashed border-slate-700 p-2 text-[10px] text-slate-400">Belum ada Content ID pada periode ini.</p>'}
         <p class="mt-1 text-[8px] text-slate-500">${number(rowsWithContent)} dari ${number(rows.length)} baris memiliki Content ID · ${number(rowsWithoutContent)} tanpa Content ID. Ranking ini mengukur pesanan/komisi dari ekspor, bukan views atau conversion rate.</p>
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
