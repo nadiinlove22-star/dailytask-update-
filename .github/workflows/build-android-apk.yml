@@ -6,6 +6,7 @@ on:
     branches:
       - android-wrapper
       - offline-first
+      - offline-resource-cache
       - performance-native-v2
       - private-storage-layout
       - security-no-gallery
@@ -43,16 +44,19 @@ jobs:
         run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs && node tests/performance-cache.test.cjs && node tests/security-no-gallery.test.cjs
       - name: Package web app and offline runtime into APK
         run: |
-          mkdir -p app/src/main/assets/www/vendor app/src/main/assets/vendor
+          mkdir -p app/src/main/assets/www/vendor
           cp index.html manifest.json sw.js app/src/main/assets/www/
           cp -R js app/src/main/assets/www/
-          curl -fL --retry 3 "https://cdn.tailwindcss.com" -o app/src/main/assets/vendor/tailwindcss.js
-          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" -o app/src/main/assets/vendor/supabase.js
+          curl -fL --retry 3 "https://cdn.tailwindcss.com" -o app/src/main/assets/www/vendor/tailwindcss.js
+          curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" -o app/src/main/assets/www/vendor/supabase.js
+          # Android uses bundled local libraries instead of waiting for external CDNs.
+          sed -i 's#https://cdn.tailwindcss.com#./vendor/tailwindcss.js#g' app/src/main/assets/www/index.html
+          sed -i 's#https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1#./vendor/supabase.js#g' app/src/main/assets/www/index.html
           curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -o app/src/main/assets/www/vendor/xlsx.full.min.js
           test -s app/src/main/assets/www/index.html
           test -s app/src/main/assets/www/js/offline.js
-          test -s app/src/main/assets/vendor/tailwindcss.js
-          test -s app/src/main/assets/vendor/supabase.js
+          test -s app/src/main/assets/www/vendor/tailwindcss.js
+          test -s app/src/main/assets/www/vendor/supabase.js
           test -s app/src/main/assets/www/vendor/xlsx.full.min.js
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
@@ -61,8 +65,8 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           unzip -l "$APK" | grep -q "assets/www/index.html"
           unzip -l "$APK" | grep -q "assets/www/js/offline.js"
-          unzip -l "$APK" | grep -q "assets/vendor/tailwindcss.js"
-          unzip -l "$APK" | grep -q "assets/vendor/supabase.js"
+          unzip -l "$APK" | grep -q "assets/www/vendor/tailwindcss.js"
+          unzip -l "$APK" | grep -q "assets/www/vendor/supabase.js"
           unzip -l "$APK" | grep -q "assets/www/vendor/xlsx.full.min.js"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
