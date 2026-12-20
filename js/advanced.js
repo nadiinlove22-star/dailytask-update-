@@ -1085,12 +1085,30 @@
     if(!progressData.__affiliateGridSlotNoteIds||typeof progressData.__affiliateGridSlotNoteIds!=='object') progressData.__affiliateGridSlotNoteIds={};
     return progressData.__affiliateGridSlotNoteIds;
   }
+  function affiliateCaptionCopyLog() {
+    if(!Array.isArray(progressData.__affiliateCaptionCopyLog)) progressData.__affiliateCaptionCopyLog=[];
+    return progressData.__affiliateCaptionCopyLog;
+  }
+  function affiliateUploadCaptionLog() {
+    if(!Array.isArray(progressData.__affiliateUploadCaptionLog)) progressData.__affiliateUploadCaptionLog=[];
+    return progressData.__affiliateUploadCaptionLog;
+  }
+  function latestCopiedCaption(noteId, dateKey) {
+    return affiliateCaptionCopyLog().filter(x=>String(x.noteId)===String(noteId)&&x.dateKey===dateKey&&x.caption)
+      .sort((a,b)=>String(b.copiedAt).localeCompare(String(a.copiedAt)))[0]||null;
+  }
   async function toggleAffiliateSlotDone(dateKey, time, productCode) {
     const itemKey=dateKey+'_'+time;
     const state=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds();
     const wasDone=state[itemKey]===true, previousProduct=products[itemKey], previousNoteId=noteIds[itemKey];
+    const uploadLogs=affiliateUploadCaptionLog();
+    const previousUploadLogIndex=uploadLogs.findIndex(x=>x.slotKey===itemKey);
+    const previousUploadLog=previousUploadLogIndex>=0?uploadLogs[previousUploadLogIndex]:null;
     let movedNote=null, previousNoteIndex=-1;
-    if(wasDone) { delete state[itemKey]; delete products[itemKey]; delete noteIds[itemKey]; }
+    if(wasDone) {
+      delete state[itemKey]; delete products[itemKey]; delete noteIds[itemKey];
+      if(previousUploadLogIndex>=0) uploadLogs.splice(previousUploadLogIndex,1);
+    }
     else {
       state[itemKey]=true;
       if(['A','B','C','D','E'].includes(productCode)) products[itemKey]=productCode;
@@ -1104,12 +1122,23 @@
           notes.unshift(movedNote);
         }
       } else delete noteIds[itemKey];
+      const resolvedNoteId=noteIds[itemKey]||affiliateGridProductNoteMap()[dateKey+'_'+productCode]||'';
+      const copied=resolvedNoteId?latestCopiedCaption(resolvedNoteId,dateKey):null;
+      if(previousUploadLogIndex>=0) uploadLogs.splice(previousUploadLogIndex,1);
+      uploadLogs.push({
+        slotKey:itemKey,dateKey,time,productCode:String(productCode||''),
+        noteId:String(resolvedNoteId||''),productName:(getNotes().find(n=>String(n.id)===String(resolvedNoteId))||{}).name||'',
+        platform:copied?.platform||'',caption:copied?.caption||'',variationIndex:copied?.variationIndex??null,
+        copiedAt:copied?.copiedAt||'',uploadedAt:new Date().toISOString(),
+        captureStatus:copied?'caption_captured':'caption_not_copied'
+      });
     }
     const saved=typeof saveData==='function'?await saveData():false;
     if(saved!==true){
-      if(wasDone){state[itemKey]=true;if(previousProduct)products[itemKey]=previousProduct;if(previousNoteId)noteIds[itemKey]=previousNoteId;}
+      if(wasDone){state[itemKey]=true;if(previousProduct)products[itemKey]=previousProduct;if(previousNoteId)noteIds[itemKey]=previousNoteId;if(previousUploadLog)uploadLogs.push(previousUploadLog);}
       else {
         delete state[itemKey];delete products[itemKey];delete noteIds[itemKey];
+        const failedIndex=uploadLogs.findIndex(x=>x.slotKey===itemKey);if(failedIndex>=0)uploadLogs.splice(failedIndex,1);
         if(movedNote){const notes=getNotes();notes.splice(Math.min(previousNoteIndex,notes.length),0,movedNote);}
       }
       renderAffiliateSchedule();
@@ -1944,6 +1973,15 @@
           if (!ok) throw new Error('copy failed');
         }
         if (i < entries.length - 1) await new Promise(resolve => setTimeout(resolve, 350));
+      }
+      if(selectedCaption) {
+        const copiedAt=new Date(), dateKey=copiedAt.getFullYear()+'-'+String(copiedAt.getMonth()+1).padStart(2,'0')+'-'+String(copiedAt.getDate()).padStart(2,'0');
+        const sourceValues=availableCaptions;
+        const variationIndex=sourceValues.indexOf(selectedCaption);
+        const log=affiliateCaptionCopyLog();
+        log.push({noteId:String(note.id),productName:String(note.name||''),platform,caption:selectedCaption,variationIndex,dateKey,copiedAt:copiedAt.toISOString()});
+        if(log.length>3000) log.splice(0,log.length-3000);
+        if(typeof saveData==='function') await saveData();
       }
       // Only a successful Shopee copy moves the note to the bottom.
       if (platform === 'shopee') {
