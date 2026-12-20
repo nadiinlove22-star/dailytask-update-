@@ -5,7 +5,7 @@
  */
 (() => {
   'use strict';
-  const tabNames = ['notes', 'analysis', 'gallery', 'reports', 'stats'];
+  const tabNames = ['notes', 'analysis', 'reports', 'stats'];
   const dirty = new Set(tabNames);
   const api = {
     shouldRender(tab) { return !tabNames.includes(tab) || dirty.has(tab); },
@@ -31,7 +31,6 @@
   const renderers = {
     notes: 'renderNotes',
     analysis: 'renderAnalysisTab',
-    gallery: 'renderGallery',
     reports: 'renderTikTokReport',
     stats: 'renderAffiliateSchedule'
   };
