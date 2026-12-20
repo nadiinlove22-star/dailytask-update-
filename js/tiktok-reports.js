@@ -116,6 +116,15 @@
     if (typeof progressData === 'undefined' || !progressData || typeof progressData !== 'object') return null;
     const data=progressData[STORE_KEY];
     if(!data || !Array.isArray(data.rows)) return null;
+    // Older imports duplicated every raw row inside both data.rows[].raw and data.sheets[].rows.
+    // Keep the complete canonical rows and per-sheet metadata, but discard that redundant copy.
+    if(Array.isArray(data.sheets) && data.sheets.some(sheet=>Array.isArray(sheet?.rows))){
+      data.sheets=data.sheets.map(sheet=>{
+        if(!sheet || typeof sheet!=='object' || !Array.isArray(sheet.rows)) return sheet;
+        const {rows,...metadata}=sheet;
+        return {...metadata,rowCount:rows.length};
+      });
+    }
     // Backfill product links from preserved source rows for reports imported before this update.
     data.rows.forEach(row=>{if(!row.productUrl && row.raw) row.productUrl=safeTikTokUrl(val(row.raw,'productUrl'));});
     return data;
@@ -564,7 +573,7 @@
         row.push(field);if(row.some(v=>String(v).trim()))matrix.push(row);
         headers=(matrix.shift()||[]).map(v=>String(v??'').trim());
         rawRows=matrix.map(values=>{const o={};headers.forEach((h,i)=>{if(h)o[h]=values[i]??'';});return o;});
-        sourceSheets=[{name:'CSV',headers:[...headers],rows:rawRows}];
+        sourceSheets=[{name:'CSV',headers:[...headers],rowCount:rawRows.length}];
       }else{
         await loadXlsx();
         const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:'array',cellDates:true});
@@ -603,7 +612,7 @@
             sheetRows.push(row);rawRows.push(row);
           }
           const enrichedHeaders=[...sheetHeaders.map(h=>h.key),...new Set(sheetRows.flatMap(row=>Object.keys(row).filter(k=>k.endsWith(' URL'))))];
-          sourceSheets.push({name:sheetName,headers:enrichedHeaders,rows:sheetRows});
+          sourceSheets.push({name:sheetName,headers:enrichedHeaders,rowCount:sheetRows.length});
           headers=[...new Set([...headers,...enrichedHeaders])];
         }
       }
