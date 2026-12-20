@@ -539,8 +539,12 @@ class MainActivity : Activity() {
             val callback = fileChooserCallback ?: return
             fileChooserCallback = null
             val result = if (resultCode == RESULT_OK) {
-                val uri = data?.data
-                if (uri != null) arrayOf(uri) else null
+                val clip = data?.clipData
+                if (clip != null && clip.itemCount > 0) {
+                    Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+                } else {
+                    data?.data?.let { arrayOf(it) }
+                }
             } else null
             callback.onReceiveValue(result)
         }
