@@ -228,6 +228,7 @@
   let reportAiBusy = false;
   // Normalisasi tanggal laporan cukup sekali selama array data impor tidak berubah.
   let datedRowsCache = { rows: null, value: null };
+  let lastRenderedReportState = null;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
     if(value instanceof Date&&!isNaN(value))return new Date(value.getFullYear(),value.getMonth(),value.getDate());
@@ -257,6 +258,7 @@
     const host=$('tiktok-report-content'); if(!host) return;
     const report=currentReport();
     if(!report || !report.rows.length) {
+      lastRenderedReportState = null;
       host.innerHTML=`<div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <p class="text-sm font-semibold text-white">Belum ada laporan</p>
         <p class="mt-1 text-[11px] text-slate-400">Impor file CSV atau Excel TikTok untuk melihat hasil penjualan.</p>
@@ -268,6 +270,15 @@
     const uniqueProductNames=[...new Set(allRows.map(r=>String(r.product||'').trim()).filter(Boolean))].slice(0,120);
     const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
+    const uploadLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
+    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
+    if(lastRenderedReportState && lastRenderedReportState.rows===renderState.rows &&
+      lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
+      lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
+      lastRenderedReportState.year===renderState.year && lastRenderedReportState.performance===renderState.performance &&
+      lastRenderedReportState.aiCache===renderState.aiCache && lastRenderedReportState.uploadLogs===renderState.uploadLogs &&
+      lastRenderedReportState.length===renderState.length && lastRenderedReportState.lastUpload===renderState.lastUpload &&
+      lastRenderedReportState.hostChildren===renderState.hostChildren) return;
     if(notes.length && aiMatchCache?.fingerprint!==matchFingerprint) Promise.resolve().then(()=>matchReportProductsWithAI(false));
     const aiMapping=aiMatchCache?.fingerprint===matchFingerprint?(aiMatchCache.mapping||{}):{};
     const notesById=new Map(notes.map(note=>[String(note.id),note]));
@@ -481,6 +492,7 @@
       <details class="rounded-xl border border-slate-800 bg-slate-900/40 px-2 py-1.5"><summary class="cursor-pointer text-[10px] font-medium text-slate-400">Data pesanan asli · ${number(allRows.length)} baris</summary><div class="mt-2">${sourceDetailHtml}</div></details>
       <details class="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2"><summary class="cursor-pointer text-[11px] font-medium text-slate-300">Detail data sumber</summary><div class="mt-2 grid grid-cols-3 gap-2 text-[10px]"><div><span class="text-slate-500">Content ID</span><p class="font-semibold text-white">${number(contents.size)}</p></div><div><span class="text-slate-500">Kolom</span><p class="font-semibold text-white">${number(report.headers?.length||0)}</p></div><div><span class="text-slate-500">Sheet</span><p class="font-semibold text-white">${number(report.sheets?.length||1)}</p></div></div><p class="mt-2 text-[9px] text-slate-500">Semua kolom sumber tetap disimpan. File: ${esc(report.sourceName||'TikTok')} · ${esc(report.importedAt||'')}</p></details>
       <div class="flex justify-end"><button type="button" onclick="clearTikTokReport()" class="px-2 py-1 text-[10px] text-rose-400">Hapus laporan</button></div>`;
+    lastRenderedReportState = renderState;
   }
   async function loadXlsx() {
     if(window.XLSX) return;
