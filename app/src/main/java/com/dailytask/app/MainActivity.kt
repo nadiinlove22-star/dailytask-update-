@@ -58,6 +58,8 @@ class MainActivity : Activity() {
     @Volatile private var rollbackInProgress = false
     @Volatile private var lastUpdateCheckAt = 0L
     @Volatile private var startupTasksQueued = false
+    // Set when Chromium's renderer process exits; the Activity must recreate its WebView.
+    private var rendererGone = false
 
     companion object {
         private const val HOME_URL = "https://appassets.androidplatform.net/assets/www/index.html"
@@ -65,6 +67,7 @@ class MainActivity : Activity() {
         private const val OTA_MANIFEST_URL =
             "https://github.com/nadiinlove22-star/dailytask-update-/releases/download/ota-latest/ota-manifest.json"
         private const val MAX_PACKAGE_BYTES = 50L * 1024L * 1024L
+        private const val KEY_RENDERER_RECOVERY = "daily_task_renderer_recovery"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -238,6 +241,33 @@ class MainActivity : Activity() {
                 }
             }
 
+            override fun onRenderProcessGone(
+                view: WebView?, detail: android.webkit.RenderProcessGoneDetail?
+            ): Boolean {
+                rendererGone = true
+                val didCrash = detail?.didCrash() ?: true
+                val priority = detail?.rendererPriorityAtExit() ?: -1
+                android.util.Log.e(
+                    "DailyTaskWebView",
+                    "WebView renderer berhenti; didCrash=$didCrash priorityAtExit=$priority. Memulihkan Activity."
+                )
+                view?.let { deadView ->
+                    (deadView.parent as? android.view.ViewGroup)?.removeView(deadView)
+                    deadView.stopLoading()
+                    deadView.destroy()
+                }
+                if (::offlineView.isInitialized) {
+                    offlineView.text = "Daily Task sedang memulihkan tampilan… Data tersimpan tetap aman."
+                    offlineView.visibility = View.VISIBLE
+                }
+                if (!isFinishing && !isDestroyed) {
+                    mainHandler.postDelayed({
+                        if (!isFinishing && !isDestroyed) recreate()
+                    }, 500L)
+                }
+                return true
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 webView.visibility = View.VISIBLE
@@ -264,7 +294,8 @@ class MainActivity : Activity() {
             }
         }
 
-        if (savedInstanceState == null) showApp() else webView.restoreState(savedInstanceState)
+        if (savedInstanceState == null || savedInstanceState.getBoolean(KEY_RENDERER_RECOVERY, false)) showApp()
+        else webView.restoreState(savedInstanceState)
     }
 
     override fun onResume() {
@@ -740,7 +771,8 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        webView.saveState(outState)
+        if (::webView.isInitialized && !rendererGone) webView.saveState(outState)
+        else outState.putBoolean(KEY_RENDERER_RECOVERY, true)
         super.onSaveInstanceState(outState)
     }
 
@@ -752,7 +784,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         updateExecutor.shutdownNow()
-        if (::webView.isInitialized) {
+        if (::webView.isInitialized && !rendererGone) {
             webView.stopLoading()
             webView.destroy()
         }
