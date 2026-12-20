@@ -70,7 +70,7 @@ async function handleAuthSubmit(event) {
             let destinationTab = 'tasks';
             try {
                 const candidate = localStorage.getItem('dailyTaskActiveTab');
-                if (['tasks', 'notes', 'analysis', 'gallery', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
+                if (['tasks', 'notes', 'analysis', 'gallery', 'reports', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
             } catch (err) {}
             switchTab(destinationTab);
         });
