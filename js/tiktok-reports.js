@@ -157,13 +157,13 @@
   }
   window.matchTikTokReportProducts=()=>matchReportProductsWithAI(true);
   let reportPeriod='day';
-  let reportSpecificDate=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})();
+  let reportSpecificDate='';
   function parseReportDate(value) {
     if(value instanceof Date && !isNaN(value)) return new Date(value.getFullYear(),value.getMonth(),value.getDate());
     const raw=String(value||'').trim(); if(!raw)return null;
-    let m=raw.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);
+    let m=raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if(m){const d=new Date(+m[1],+m[2]-1,+m[3]);return isNaN(d)?null:d;}
-    m=raw.match(/^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{2,4})/);
+    m=raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
     if(m){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,+m[2]-1,+m[1]);return isNaN(d)?null:d;}
     const d=new Date(raw);return isNaN(d)?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());
   }
@@ -191,12 +191,15 @@
     const aiMapping=aiMatchCache?.fingerprint===matchFingerprint?(aiMatchCache.mapping||{}):{};
     const datedRows=allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}));
     const validDates=datedRows.filter(r=>r._reportDate);
+    // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
+    const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
+    if(!reportSpecificDate && latestDate) reportSpecificDate=dateKey(latestDate);
     let from=null,to=null;
-    const today=new Date();today.setHours(0,0,0,0);
-    if(reportPeriod==='day'){from=new Date(today);to=new Date(today);}
-    else if(reportPeriod==='week'){from=new Date(today);from.setDate(today.getDate()-((today.getDay()+6)%7));to=new Date(from);to.setDate(from.getDate()+6);}
-    else if(reportPeriod==='month'){from=new Date(today.getFullYear(),today.getMonth(),1);to=new Date(today.getFullYear(),today.getMonth()+1,0);}
-    else {const d=parseReportDate(reportSpecificDate)||today;from=d;to=d;}
+    const anchor=latestDate||new Date();
+    if(reportPeriod==='day'){from=new Date(anchor);to=new Date(anchor);}
+    else if(reportPeriod==='week'){from=new Date(anchor);from.setDate(anchor.getDate()-((anchor.getDay()+6)%7));to=new Date(from);to.setDate(from.getDate()+6);}
+    else if(reportPeriod==='month'){from=new Date(anchor.getFullYear(),anchor.getMonth(),1);to=new Date(anchor.getFullYear(),anchor.getMonth()+1,0);}
+    else {const d=parseReportDate(reportSpecificDate)||anchor;from=d;to=d;}
     const fromKey=dateKey(from),toKey=dateKey(to);
     let rows=datedRows.filter(r=>r._reportDate && dateKey(r._reportDate)>=fromKey && dateKey(r._reportDate)<=toKey);
     if(!validDates.length) rows=allRows;
