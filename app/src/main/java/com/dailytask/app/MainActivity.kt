@@ -310,14 +310,15 @@ class MainActivity : Activity() {
         appCacheDir = File(root, "cache")
         appBackupDir = File(root, "backup")
 
-        // Migrate existing OTA data from the previous internal layout. Copy first
-        // and remove the old copy only after a successful migration, so rollback
-        // files survive a storage-layout change.
+        // Migrate existing OTA data from the previous internal layout. Copy
+        // individual directories into the already-created destination root, then
+        // remove the old source only after a successful copy.
         val legacyOtaRoot = File(filesDir, "web-ota")
         val legacyBackup = File(File(filesDir, "daily-task/backup"), "ota-previous")
         val migrations = listOf(
-            legacyOtaRoot to otaRoot,
-            legacyBackup to backupWebDir
+            legacyBackup to backupWebDir,
+            File(legacyOtaRoot, "active") to activeWebDir,
+            File(legacyOtaRoot, "previous") to backupWebDir
         )
         migrations.forEach { (source, destination) ->
             if (source.isDirectory && !destination.exists() &&
@@ -332,17 +333,6 @@ class MainActivity : Activity() {
                         error
                     )
                 }
-            }
-        }
-
-        // Older builds stored the rollback copy as web-ota/previous.
-        val legacyPrevious = File(legacyOtaRoot, "previous")
-        if (legacyPrevious.isDirectory && !backupWebDir.exists()) {
-            try {
-                legacyPrevious.copyRecursively(backupWebDir, overwrite = false)
-                legacyPrevious.deleteRecursively()
-            } catch (error: Exception) {
-                android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama tetap dipertahankan.", error)
             }
         }
 
