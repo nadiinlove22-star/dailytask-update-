@@ -1477,7 +1477,9 @@
       // Month navigation must reflect the complete, latest history for every date.
       const calendarDone=affiliateGridDoneData();
       const calendarUploadedKeys=Object.keys(calendarDone).filter(k=>calendarDone[k]===true&&/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(k));
-      const calendarCountForDate=key=>calendarUploadedKeys.filter(k=>k.startsWith(key+'_')).length;
+      const calendarCountsByDate=new Map();
+      calendarUploadedKeys.forEach(key=>{const dateKey=key.slice(0,10);calendarCountsByDate.set(dateKey,(calendarCountsByDate.get(dateKey)||0)+1);});
+      const calendarCountForDate=key=>calendarCountsByDate.get(key)||0;
       const selected=window.__affiliateCalendarSelected;
       const state=window.__affiliateCalendarMonth;
       $('affiliate-calendar-month').textContent=new Date(state.year,state.month,1).toLocaleDateString('id-ID',{month:'long',year:'numeric'});
