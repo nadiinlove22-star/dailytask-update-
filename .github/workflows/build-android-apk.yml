@@ -73,6 +73,7 @@ jobs:
           retention-days: 14
 
       - name: Publish one-time OTA-enabled APK
+        if: github.ref == 'refs/heads/offline-first'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
