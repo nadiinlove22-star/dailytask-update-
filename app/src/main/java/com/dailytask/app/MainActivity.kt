@@ -430,6 +430,35 @@ class MainActivity : Activity() {
      */
     private inner class ReportDownloadBridge {
         @JavascriptInterface
+        fun openTikTokLink(address: String, openBrowser: Boolean) {
+            val uri = try { Uri.parse(address) } catch (_: Exception) { return }
+            val host = uri.host?.lowercase() ?: return
+            if (uri.scheme != "https" || !(host == "tiktok.com" || host.endsWith(".tiktok.com"))) return
+            mainHandler.post {
+                val intent = Intent(Intent.ACTION_VIEW, uri)
+                if (openBrowser) {
+                    intent.setPackage("com.android.chrome")
+                    try { startActivity(intent) }
+                    catch (_: Exception) {
+                        try { startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Buka tautan")) }
+                        catch (_: Exception) { Toast.makeText(this@MainActivity, "Tidak ada browser yang bisa membuka tautan ini.", Toast.LENGTH_LONG).show() }
+                    }
+                } else {
+                    intent.setPackage("com.zhiliaoapp.musically")
+                    try { startActivity(intent) }
+                    catch (_: Exception) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            Toast.makeText(this@MainActivity, "TikTok tidak ditemukan; tautan dibuka melalui browser.", Toast.LENGTH_LONG).show()
+                        } catch (_: Exception) {
+                            Toast.makeText(this@MainActivity, "TikTok atau browser tidak dapat membuka tautan ini.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun saveCsv(base64: String, requestedName: String): Boolean {
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return false
             return try {
