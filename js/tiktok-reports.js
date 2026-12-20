@@ -23,8 +23,8 @@
     actualCommission:['actual commission','commission','komisi aktual','komisi'],
     tax:['tax','withholding tax','pajak','pajak komisi'],
     finalEarnings:['final earnings','net earnings','earnings','pendapatan akhir','penghasilan akhir','total earnings'],
-    orderDate:['order date','order time','created time','tanggal pesanan','waktu pesanan','order created at'],
-    payoutDate:['payout date','settlement date','tanggal pencairan','waktu pencairan','paid time'],
+    orderDate:['order date','order time','created time','created at','order created at','order creation date','order create time','tanggal pesanan','waktu pesanan','waktu order','tanggal order','order timestamp'],
+    payoutDate:['payout date','settlement date','tanggal pencairan','waktu pencairan','paid time','settlement time'],
     store:['shop name','seller name','store name','nama toko','toko']
   };
   const findKey = (row, names) => {
@@ -159,12 +159,17 @@
   let reportPeriod='day';
   let reportSpecificDate='';
   function parseReportDate(value) {
-    if(value instanceof Date && !isNaN(value)) return new Date(value.getFullYear(),value.getMonth(),value.getDate());
-    const raw=String(value||'').trim(); if(!raw)return null;
+    if(value instanceof Date&&!isNaN(value))return new Date(value.getFullYear(),value.getMonth(),value.getDate());
+    if(typeof value==='number'&&Number.isFinite(value)&&value>20000&&value<80000){
+      const d=new Date(Date.UTC(1899,11,30)+Math.floor(value)*86400000);
+      return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate());
+    }
+    const raw=String(value??'').trim();if(!raw)return null;
+    if(/^\d{5}(?:\.\d+)?$/.test(raw)){const serial=Number(raw);if(serial>20000&&serial<80000)return parseReportDate(serial);}
     let m=raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if(m){const d=new Date(+m[1],+m[2]-1,+m[3]);return isNaN(d)?null:d;}
+    if(m){const y=+m[1],mo=+m[2],day=+m[3],d=new Date(y,mo-1,day);return d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;}
     m=raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
-    if(m){let y=+m[3];if(y<100)y+=2000;const d=new Date(y,+m[2]-1,+m[1]);return isNaN(d)?null:d;}
+    if(m){let y=+m[3];if(y<100)y+=2000;const mo=+m[2],day=+m[1],d=new Date(y,mo-1,day);return d.getFullYear()===y&&d.getMonth()===mo-1&&d.getDate()===day?d:null;}
     const d=new Date(raw);return isNaN(d)?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
@@ -273,41 +278,63 @@
       let headers=[],rawRows=[],sourceSheets=[];
       const ext=(file.name.split('.').pop()||'').toLowerCase();
       if(ext==='csv'){
-        const text=await file.text();
-        const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.length);
-        const parseLine=line=>{const out=[];let cur='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&line[i+1]==='"'&&quoted){cur+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===','&&!quoted){out.push(cur);cur='';}else cur+=ch;}out.push(cur);return out;};
-        headers=parseLine(lines.shift()||'');
-        rawRows=lines.map(line=>{const a=parseLine(line),o={};headers.forEach((h,i)=>o[h]=a[i]??'');return o;});
+        const csvText=(await file.text()).replace(/^\uFEFF/,'');
+        const firstLine=(csvText.split(/\r?\n/).find(line=>line.trim())||'');
+        const delimiter=[',',';','\t'].map(d=>({d,n:firstLine.split(d).length-1})).sort((x,y)=>y.n-x.n)[0]?.d||',';
+        const matrix=[];let row=[],field='',quoted=false;
+        for(let i=0;i<csvText.length;i++){
+          const ch=csvText[i];
+          if(ch==='"'&&quoted&&csvText[i+1]==='"'){field+='"';i++;}
+          else if(ch==='"')quoted=!quoted;
+          else if(ch===delimiter&&!quoted){row.push(field);field='';}
+          else if((ch==='\n'||ch==='\r')&&!quoted){
+            if(ch==='\r'&&csvText[i+1]==='\n')i++;
+            row.push(field);field='';
+            if(row.some(v=>String(v).trim()))matrix.push(row);
+            row=[];
+          }else field+=ch;
+        }
+        row.push(field);if(row.some(v=>String(v).trim()))matrix.push(row);
+        headers=(matrix.shift()||[]).map(v=>String(v??'').trim());
+        rawRows=matrix.map(values=>{const o={};headers.forEach((h,i)=>{if(h)o[h]=values[i]??'';});return o;});
         sourceSheets=[{name:'CSV',headers:[...headers],rows:rawRows}];
-      } else {
+      }else{
         await loadXlsx();
         const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:'array',cellDates:true});
         if(!workbook.SheetNames?.length)throw new Error('File Excel tidak memiliki sheet.');
+        const headerMatches=(values,field)=>values.some(v=>(aliases[field]||[]).some(a=>norm(v)===norm(a)));
         for(const sheetName of workbook.SheetNames){
-          const sheet=workbook.Sheets[sheetName]; if(!sheet)continue;
-          const sheetRows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});
-          if(!sheetRows.length)continue;
-          const sheetHeaders=[...new Set(sheetRows.flatMap(row=>Object.keys(row)))];
-          const range=sheet['!ref']?XLSX.utils.decode_range(sheet['!ref']):null;
-          if(range){
-            const headerRow=range.s.r;
-            for(let ri=0;ri<sheetRows.length;ri++){
-              const row=sheetRows[ri],excelRow=headerRow+1+ri;
-              for(let ci=range.s.c;ci<=range.e.c;ci++){
-                const headCell=sheet[XLSX.utils.encode_cell({r:headerRow,c:ci})];
-                const key=String(headCell?.v??'').trim(); if(!key)continue;
-                const cell=sheet[XLSX.utils.encode_cell({r:excelRow,c:ci})];
-                const target=cell?.l?.Target||cell?.l?.target;
-                if(target){
-                  if(row[key]===undefined||row[key]==='')row[key]=target;
-                  else if(String(row[key])!==String(target))row[key+' URL']=target;
-                }
-              }
-            }
+          const sheet=workbook.Sheets[sheetName];if(!sheet||!sheet['!ref'])continue;
+          const range=XLSX.utils.decode_range(sheet['!ref']);
+          const cellAt=(r,ci)=>sheet[XLSX.utils.encode_cell({r,c:ci})];
+          const cellText=cell=>cell?(cell.v instanceof Date?XLSX.utils.format_cell(cell):String(cell.w??XLSX.utils.format_cell(cell)??cell.v??'')):'';
+          let headerRow=-1;
+          for(let ri=range.s.r;ri<=Math.min(range.e.r,range.s.r+30);ri++){
+            const vals=[];for(let ci=range.s.c;ci<=range.e.c;ci++)vals.push(cellText(cellAt(ri,ci)).trim());
+            if(headerMatches(vals,'orderId')&&headerMatches(vals,'product')){headerRow=ri;break;}
           }
-          const enrichedHeaders=[...new Set(sheetRows.flatMap(row=>Object.keys(row)))];
+          if(headerRow<0)continue;
+          const used=new Map(),sheetHeaders=[];
+          for(let ci=range.s.c;ci<=range.e.c;ci++){
+            const original=cellText(cellAt(headerRow,ci)).trim();if(!original)continue;
+            const count=(used.get(original)||0)+1;used.set(original,count);
+            sheetHeaders.push({ci,key:count===1?original:original+' ('+count+')'});
+          }
+          const sheetRows=[];
+          for(let ri=headerRow+1;ri<=range.e.r;ri++){
+            const row={};let hasValue=false;
+            for(const h of sheetHeaders){
+              const cell=cellAt(ri,h.ci),target=cell?.l?.Target||cell?.l?.target;
+              let value=cellText(cell);
+              if(target){row[h.key+' URL']=target;if(!value)value=target;}
+              row[h.key]=value;if(String(value).trim())hasValue=true;
+            }
+            if(!hasValue)continue;
+            row.__sourceSheet=sheetName;row.__sourceRow=ri+1;
+            sheetRows.push(row);rawRows.push(row);
+          }
+          const enrichedHeaders=[...sheetHeaders.map(h=>h.key),...new Set(sheetRows.flatMap(row=>Object.keys(row).filter(k=>k.endsWith(' URL'))))];
           sourceSheets.push({name:sheetName,headers:enrichedHeaders,rows:sheetRows});
-          rawRows.push(...sheetRows.map(row=>({...row,__sourceSheet:sheetName})));
           headers=[...new Set([...headers,...enrichedHeaders])];
         }
       }
@@ -316,7 +343,7 @@
       const orderHeader=headerNorm.some(h=>aliases.orderId.some(a=>norm(a)===h));
       const productHeader=headerNorm.some(h=>aliases.product.some(a=>norm(a)===h));
       if(!orderHeader||!productHeader)throw new Error('Kolom Order ID dan Product Name tidak ditemukan. Data dari semua sheet sudah diperiksa; pastikan file merupakan ekspor pesanan TikTok Affiliate.');
-      const incoming=rawRows.map(normalizeRow).filter(r=>r.orderId||r.product);
+      const incoming=rawRows.map(normalizeRow).filter(r=>r.orderId||String(val(r.raw,'product')||'').trim());
       if(!incoming.length)throw new Error('Tidak ditemukan baris pesanan yang dapat dibaca. Data sheet sumber tetap perlu diperiksa.');
       const old=currentReport();
       const map=new Map((old?.rows||[]).map(r=>[recordKey(r),r]));
