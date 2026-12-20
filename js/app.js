@@ -19,7 +19,7 @@ async function initApp() {
                     let savedTab = 'tasks';
                     try {
                         const candidate = localStorage.getItem('dailyTaskActiveTab');
-                        if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) savedTab = candidate;
+                        if (['tasks', 'notes', 'analysis', 'gallery', 'reports', 'stats', 'settings'].includes(candidate)) savedTab = candidate;
                     } catch (err) {}
                     switchTab(savedTab);
                 });
