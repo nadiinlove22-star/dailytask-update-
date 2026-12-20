@@ -226,6 +226,8 @@
   let reportYear=null;
   let reportShowPerformance = false;
   let reportAiBusy = false;
+  // Normalisasi tanggal laporan cukup sekali selama array data impor tidak berubah.
+  let datedRowsCache = { rows: null, value: null };
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
     if(value instanceof Date&&!isNaN(value))return new Date(value.getFullYear(),value.getMonth(),value.getDate());
@@ -268,7 +270,17 @@
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
     if(notes.length && aiMatchCache?.fingerprint!==matchFingerprint) Promise.resolve().then(()=>matchReportProductsWithAI(false));
     const aiMapping=aiMatchCache?.fingerprint===matchFingerprint?(aiMatchCache.mapping||{}):{};
-    const datedRows=allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}));
+    const notesById=new Map(notes.map(note=>[String(note.id),note]));
+    const matchedProductCache=new Map();
+    const resolveProductNote=rawName=>{
+      const name=String(rawName||'');
+      if(matchedProductCache.has(name))return matchedProductCache.get(name);
+      const mappedId=aiMapping[name];
+      const matched=(mappedId&&notesById.get(String(mappedId)))||matchNoteName(name,notes)||null;
+      matchedProductCache.set(name,matched);
+      return matched;
+    };
+    const datedRows=datedRowsCache.rows===allRows?datedRowsCache.value:(datedRowsCache={rows:allRows,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
     const validDates=datedRows.filter(r=>r._reportDate);
     // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
     const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
@@ -318,9 +330,7 @@
     rows.forEach(r=>counts[statusGroup(r.status)]++);
     const products=new Map();
     for(const r of rows){
-      const aiNoteId=aiMapping[String(r.product||'')];
-      const aiMatched=aiNoteId?notes.find(n=>String(n.id)===String(aiNoteId)):null;
-      const matched=aiMatched||matchNoteName(r.product,notes),displayName=matched?.name||r.product;
+      const matched=resolveProductNote(r.product),displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
       const p=products.get(key)||{name:displayName,matched:!!matched,noteId:matched?String(matched.id):'',orders:new Set(),videos:new Map(),units:0,gmv:0,earnings:0,paidEarnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:'',productId:''};
       if(!p.productUrl&&(r.productUrl||r.productId))p.productUrl=r.productUrl||productTikTokUrl(r.productId);
@@ -376,9 +386,11 @@
     const previousRows=datedRows.filter(r=>r._reportDate&&dateKey(r._reportDate)>=previousFromKey&&dateKey(r._reportDate)<=previousToKey);
     const trendMap=new Map();
     const scheduleForAI=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
+    const scheduleCountByNote=new Map();
+    scheduleForAI.forEach(log=>{const id=String(log.noteId||'');if(id)scheduleCountByNote.set(id,(scheduleCountByNote.get(id)||0)+1);});
     datedRows.forEach(row=>{
       const rawName=String(row.product||'').trim();if(!rawName)return;
-      const mappedId=aiMapping[rawName];const matched=mappedId?notes.find(n=>String(n.id)===String(mappedId)):matchNoteName(rawName,notes);
+      const matched=resolveProductNote(rawName);
       const key=matched?'note:'+matched.id:(row.productId?'id:'+row.productId:'name:'+norm(rawName));
       const item=trendMap.get(key)||{name:matched?.name||rawName,noteId:matched?String(matched.id):'',currentOrders:new Set(),previousOrders:new Set(),currentUnits:0,previousUnits:0,currentGmv:0,previousGmv:0,currentEarnings:0,previousEarnings:0,firstSeen:null,lastSeen:null,videoIds:new Set(),currentRows:0,previousRows:0};
       const d=row._reportDate;if(d){if(!item.firstSeen||d<item.firstSeen)item.firstSeen=d;if(!item.lastSeen||d>item.lastSeen)item.lastSeen=d;}
@@ -388,12 +400,12 @@
       else if(isPrevious){if(row.orderId)item.previousOrders.add(String(row.orderId));item.previousUnits+=row.quantity;item.previousGmv+=row.gmv;item.previousEarnings+=row.finalEarnings||row.actualCommission||row.estimatedCommission;item.previousRows++;}
       trendMap.set(key,item);
     });
-    const trendProducts=[...trendMap.values()].map(p=>({name:p.name,noteId:p.noteId,firstSeen:p.firstSeen?dateKey(p.firstSeen):'',lastSeen:p.lastSeen?dateKey(p.lastSeen):'',currentOrders:p.currentOrders.size,previousOrders:p.previousOrders.size,currentUnits:p.currentUnits,previousUnits:p.previousUnits,currentGmv:p.currentGmv,previousGmv:p.previousGmv,currentEarnings:p.currentEarnings,previousEarnings:p.previousEarnings,videoCount:p.videoIds.size,currentRows:p.currentRows,previousRows:p.previousRows,scheduleUploadSlots:p.noteId?scheduleForAI.filter(x=>String(x.noteId)===p.noteId).length:0})).sort((a,b)=>(b.currentEarnings+b.previousEarnings)-(a.currentEarnings+a.previousEarnings)||(b.currentOrders+b.previousOrders)-(a.currentOrders+a.previousOrders)).slice(0,80);
+    const trendProducts=[...trendMap.values()].map(p=>({name:p.name,noteId:p.noteId,firstSeen:p.firstSeen?dateKey(p.firstSeen):'',lastSeen:p.lastSeen?dateKey(p.lastSeen):'',currentOrders:p.currentOrders.size,previousOrders:p.previousOrders.size,currentUnits:p.currentUnits,previousUnits:p.previousUnits,currentGmv:p.currentGmv,previousGmv:p.previousGmv,currentEarnings:p.currentEarnings,previousEarnings:p.previousEarnings,videoCount:p.videoIds.size,currentRows:p.currentRows,previousRows:p.previousRows,scheduleUploadSlots:p.noteId?(scheduleCountByNote.get(p.noteId)||0):0})).sort((a,b)=>(b.currentEarnings+b.previousEarnings)-(a.currentEarnings+a.previousEarnings)||(b.currentOrders+b.previousOrders)-(a.currentOrders+a.previousOrders)).slice(0,80);
     // Keputusan laku/tidak laku selalu memakai seluruh riwayat impor, terlepas dari filter tanggal layar.
     const lifetimeMap=new Map();
     datedRows.forEach(row=>{
       const rawName=String(row.product||'').trim();if(!rawName)return;
-      const mappedId=aiMapping[rawName];const matched=mappedId?notes.find(n=>String(n.id)===String(mappedId)):matchNoteName(rawName,notes);
+      const matched=resolveProductNote(rawName);
       const key=matched?'note:'+matched.id:(row.productId?'id:'+row.productId:'name:'+norm(rawName));
       const item=lifetimeMap.get(key)||{name:matched?.name||rawName,noteId:matched?String(matched.id):'',orders:new Set(),paidOrders:new Set(),units:0,paidUnits:0,gmv:0,earnings:0,videoIds:new Set(),rows:0,firstSeen:null,lastSeen:null};
       if(row.orderId)item.orders.add(String(row.orderId));
@@ -408,7 +420,7 @@
       lifetimeOrders:p.orders.size,lifetimePaidOrders:p.paidOrders.size,lifetimeUnits:p.units,lifetimePaidUnits:p.paidUnits,
       lifetimeGmv:p.gmv,lifetimeEarnings:p.earnings,lifetimeVideoCount:p.videoIds.size,lifetimeRows:p.rows,
       currentOrders:0,previousOrders:0,currentUnits:0,previousUnits:0,currentGmv:0,previousGmv:0,currentEarnings:0,previousEarnings:0,
-      videoCount:p.videoIds.size,scheduleUploadSlots:p.noteId?scheduleForAI.filter(x=>String(x.noteId)===p.noteId).length:0
+      videoCount:p.videoIds.size,scheduleUploadSlots:p.noteId?(scheduleCountByNote.get(p.noteId)||0):0
     })).sort((a,b)=>b.lifetimePaidOrders-a.lifetimePaidOrders||b.lifetimeEarnings-a.lifetimeEarnings||b.lifetimeOrders-a.lifetimeOrders).slice(0,80);
     const lifetimeNoteIds=new Set(lifetimeProducts.map(p=>p.noteId).filter(Boolean));
     const captionSamples=scheduleForAI.filter(log=>lifetimeNoteIds.has(String(log.noteId))&&log.caption&&['tiktok','shopee'].includes(String(log.platform||'').toLowerCase()))
