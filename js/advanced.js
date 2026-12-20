@@ -1885,6 +1885,18 @@
     const logs=[...history,...currentSamples].filter(x=>{const key=String(x.platform)+'|'+String(x.caption);if(seen.has(key))return false;seen.add(key);return true;}).slice(-90);
     if(!logs.length){if(status)status.textContent='Belum ada caption lama atau isi kolom yang bisa diaudit. Isi caption terlebih dahulu.';return;}
     const performance=typeof window.getTikTokReportPerformanceForNote==='function'?window.getTikTokReportPerformanceForNote(note.id):null;
+    // Caption performance must be grounded in real paid/complete product sales.
+    // Missing report data is not treated as zero and must never trigger an AI request.
+    const paidUnits=Number(performance?.paidTotals?.units)||0;
+    const paidRows=Number(performance?.paidTotals?.rows)||0;
+    if(!performance || paidUnits<=0 || paidRows<=0){
+      generatedPerformanceCaptions=null;
+      if(preview){preview.replaceChildren();preview.classList.add('hidden');}
+      if(status)status.textContent=!performance
+        ? 'Belum ada data laporan penjualan yang cocok untuk produk ini. Impor laporan TikTok terlebih dahulu; caption dan hashtag tidak dibuat.'
+        : 'Produk ini belum memiliki penjualan berstatus dibayar/selesai. Belum ada video produk terjual untuk dijadikan sumber analisis, jadi caption dan hashtag tidak dibuat.';
+      return;
+    }
     if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){if(status)status.textContent='Layanan AI belum terhubung.';return;}
     if(button){button.disabled=true;button.textContent='Menganalisis…';} if(status)status.textContent='Gemini mengaudit keyword dan hashtag setiap caption tersimpan, lalu menyusun rekomendasi SEO baru.';
     if(preview)preview.classList.add('hidden'); generatedPerformanceCaptions=null;
