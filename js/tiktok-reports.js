@@ -55,8 +55,8 @@
     const raw=String(value??'').trim();
     if(!/^\\d{18,20}$/.test(raw)) return null;
     try {
-      const millis=Number(BigInt(raw)>>32n);
-      const date=new Date(Date.UTC(2018,0,1)+millis);
+      const seconds=Number(BigInt(raw)>>32n);
+      const date=new Date(seconds*1000);
       const year=date.getUTCFullYear();
       return Number.isFinite(date.getTime()) && year>=2018 && year<=new Date().getFullYear()+1 ? date : null;
     } catch (_) { return null; }
