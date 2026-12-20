@@ -7,6 +7,7 @@ on:
       - android-wrapper
       - offline-first
       - performance-native-v2
+      - private-storage-layout
     paths:
       # APK builds are reserved for native Android / build-system changes.
       # JavaScript and web UI changes continue through the OTA workflow.
