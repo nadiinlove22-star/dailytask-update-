@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Daily Task</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
     <link id="manifest-placeholder" rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0b1329">
 
@@ -60,7 +60,7 @@
             transition: background-color .15s ease, border-color .15s ease, color .15s ease !important;
             -webkit-tap-highlight-color: transparent;
         }
-        #nav-tasks, #nav-notes, #nav-analysis, #nav-gallery, #nav-reports, #nav-stats, #nav-settings {
+        #nav-tasks, #nav-notes, #nav-analysis, #nav-reports, #nav-stats, #nav-settings {
             border-radius: 9px !important;
             font-weight: 500 !important;
         }
@@ -219,28 +219,6 @@
         </div>
 
 
-        <!-- TAB: GALERI FOTO -->
-        <div id="tab-gallery" class="tab-page hidden flex flex-col gap-3">
-            <section class="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div><h2 class="text-sm font-bold text-white">Galeri Foto</h2><p class="mt-1 text-[10px] text-slate-400">Simpan foto produk, screenshot laporan, dan gambar lainnya.</p></div>
-                    <span id="gallery-status" class="text-[10px] text-slate-500">Memuat…</span>
-                </div>
-                <button id="gallery-upload-button" type="button" onclick="openGalleryPicker()" class="mt-3 w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white active:scale-[.99]">＋ Upload foto</button>
-                <input id="gallery-file-input" type="file" accept="image/*" multiple onchange="uploadGalleryPhotos(event)" class="hidden">
-                <p class="mt-2 text-[10px] text-slate-500">Bisa pilih beberapa foto sekaligus · Maksimal 12 MB per foto · Foto tersimpan di akunmu.</p>
-            </section>
-            <div id="gallery-grid" class="grid grid-cols-3 gap-2"></div>
-            <div class="rounded-lg border border-slate-800 bg-slate-900/50 p-2 text-[10px] text-slate-500">Analisis AI foto akan ditambahkan setelah fitur Galeri dasar diuji.</div>
-        </div>
-
-        <div id="gallery-preview" class="hidden fixed inset-0 z-[60] bg-black/90 p-3 items-center justify-center" onclick="if(event.target===this)closeGalleryPreview()">
-            <div class="w-full max-w-lg">
-                <div class="mb-2 flex items-center justify-between gap-2"><span id="gallery-preview-title" class="min-w-0 truncate text-xs text-white"></span><button type="button" onclick="closeGalleryPreview()" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-white">Tutup</button></div>
-                <img id="gallery-preview-image" alt="Pratinjau foto" class="max-h-[78dvh] w-full rounded-xl object-contain">
-            </div>
-        </div>
-
         <!-- TAB 3: ANALISA PRODUK -->
         <div id="tab-analysis" class="tab-page hidden flex flex-col gap-3">
             <div id="analysis-summary" class="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 p-3 shadow-lg shadow-black/10"></div>
@@ -394,9 +372,6 @@
         <button type="button" onclick="switchTab('notes')" id="nav-notes" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium flex-1 min-w-0 py-1 transition">
             <span class="text-base leading-none mb-0.5">📝</span> Catatan
         </button>
-        <button type="button" onclick="switchTab('gallery')" id="nav-gallery" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium flex-1 min-w-0 py-1 transition">
-            <span class="text-base leading-none mb-0.5">🖼️</span> Galeri
-        </button>
         <button type="button" onclick="switchTab('analysis')" id="nav-analysis" class="flex flex-col items-center justify-center text-slate-400 hover:text-slate-200 font-medium flex-1 min-w-0 py-1 transition">
             <span class="text-base leading-none mb-0.5">📈</span> Analisa
         </button>
@@ -526,12 +501,11 @@
 <script src="js/config.js?v=20261103-04"></script>
 <script src="js/storage.js?v=20261220-02"></script>
 <script src="js/offline.js?v=20261220-01"></script>
-<script src="js/ui.js?v=20261220-02"></script>
+<script src="js/ui.js?v=20261220-03"></script>
 <script src="js/advanced.js?v=20261220-36"></script>
 <script src="js/tiktok-reports.js?v=20261220-36"></script>
-<script src="js/gallery.js?v=20261220-01"></script>
-<script src="js/performance.js?v=20261220-01"></script>
-<script src="js/app.js?v=20261220-03"></script>
+<script src="js/performance.js?v=20261220-02"></script>
+<script src="js/app.js?v=20261220-04"></script>
 <script>
   // The Android APK contains the complete app shell and runtime libraries.
   // It uses IndexedDB directly; the PWA service worker is only needed on the hosted web app.
