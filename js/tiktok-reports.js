@@ -356,7 +356,27 @@
     });
     const rowsWithContent=rows.filter(r=>String(r.contentId||'').trim()).length;
     const rowsWithoutContent=rows.length-rowsWithContent;
-    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.paidEarnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
+    const previousFrom=new Date(from);previousFrom.setDate(previousFrom.getDate()-(Math.round((to-from)/86400000)+1));
+    const previousTo=new Date(from);previousTo.setDate(previousTo.getDate()-1);
+    const previousFromKey=dateKey(previousFrom),previousToKey=dateKey(previousTo);
+    const previousRows=datedRows.filter(r=>r._reportDate&&dateKey(r._reportDate)>=previousFromKey&&dateKey(r._reportDate)<=previousToKey);
+    const trendMap=new Map();
+    const scheduleForAI=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
+    datedRows.forEach(row=>{
+      const rawName=String(row.product||'').trim();if(!rawName)return;
+      const mappedId=aiMapping[rawName];const matched=mappedId?notes.find(n=>String(n.id)===String(mappedId)):matchNoteName(rawName,notes);
+      const key=matched?'note:'+matched.id:(row.productId?'id:'+row.productId:'name:'+norm(rawName));
+      const item=trendMap.get(key)||{name:matched?.name||rawName,noteId:matched?String(matched.id):'',currentOrders:new Set(),previousOrders:new Set(),currentUnits:0,previousUnits:0,currentGmv:0,previousGmv:0,currentEarnings:0,previousEarnings:0,firstSeen:null,lastSeen:null,videoIds:new Set(),currentRows:0,previousRows:0};
+      const d=row._reportDate;if(d){if(!item.firstSeen||d<item.firstSeen)item.firstSeen=d;if(!item.lastSeen||d>item.lastSeen)item.lastSeen=d;}
+      if(row.contentId)item.videoIds.add(String(row.contentId));
+      const isCurrent=d&&dateKey(d)>=fromKey&&dateKey(d)<=toKey;const isPrevious=d&&dateKey(d)>=previousFromKey&&dateKey(d)<=previousToKey;
+      if(isCurrent){if(row.orderId)item.currentOrders.add(String(row.orderId));item.currentUnits+=row.quantity;item.currentGmv+=row.gmv;item.currentEarnings+=row.finalEarnings||row.actualCommission||row.estimatedCommission;item.currentRows++;}
+      else if(isPrevious){if(row.orderId)item.previousOrders.add(String(row.orderId));item.previousUnits+=row.quantity;item.previousGmv+=row.gmv;item.previousEarnings+=row.finalEarnings||row.actualCommission||row.estimatedCommission;item.previousRows++;}
+      trendMap.set(key,item);
+    });
+    const trendProducts=[...trendMap.values()].map(p=>({name:p.name,noteId:p.noteId,firstSeen:p.firstSeen?dateKey(p.firstSeen):'',lastSeen:p.lastSeen?dateKey(p.lastSeen):'',currentOrders:p.currentOrders.size,previousOrders:p.previousOrders.size,currentUnits:p.currentUnits,previousUnits:p.previousUnits,currentGmv:p.currentGmv,previousGmv:p.previousGmv,currentEarnings:p.currentEarnings,previousEarnings:p.previousEarnings,videoCount:p.videoIds.size,currentRows:p.currentRows,previousRows:p.previousRows,scheduleUploadSlots:p.noteId?scheduleForAI.filter(x=>String(x.noteId)===p.noteId).length:0})).sort((a,b)=>b.currentEarnings-a.currentEarnings||b.currentOrders-a.currentOrders).slice(0,80);
+    const importedDates=datedRows.map(r=>r._reportDate).filter(Boolean).sort((a,b)=>a-b);
+    const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',previousPeriod:previousFromKey+' s.d. '+previousToKey,previousPeriodAvailable:!!(importedDates.length&&importedDates[0]<=previousTo&&importedDates[importedDates.length-1]>=previousFrom),importedCoverage:importedDates.length?{from:dateKey(importedDates[0]),to:dateKey(importedDates[importedDates.length-1])}:null,totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:trendProducts,captionSamples:[]};
     const aiFingerprint=JSON.stringify(aiInput);
     const aiCache=progressData?.__tiktokReportAiAnalysis;
     const aiReady=aiCache?.fingerprint===aiFingerprint;
