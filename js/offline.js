@@ -177,8 +177,9 @@
     return syncPromise;
   }
 
-  window.saveData = async function saveDataOfflineFirst() {
-    if (!currentUser) return false;
+  window.saveData = async function saveDataCloudFirst() {
+    if (!currentUser || !supabaseClient) return false;
+
     const snapshot = {
       user_id: String(currentUser.id),
       user_name: userName || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
@@ -186,22 +187,46 @@
       progress_data: safeClone(progressData, {}),
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
-      dirty: true
+      // Local edits are never queued for blind upload. Supabase remains authoritative.
+      dirty: false
     };
 
+    if (navigator.onLine && originalSaveData) {
+      const saved = await originalSaveData();
+      if (!saved) {
+        setStatus('● Cloud gagal menyimpan · Perubahan hanya sementara di HP');
+        try { await writeSnapshot(snapshot); } catch (err) {
+          console.error('Cache sementara gagal disimpan:', err);
+        }
+        return false;
+      }
+
+      try {
+        const { data, error } = await supabaseClient
+          .from('user_data')
+          .select('updated_at')
+          .eq('user_id', currentUser.id)
+          .maybeSingle();
+        if (!error && data) {
+          snapshot.base_cloud_updated_at = data.updated_at || null;
+          activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at;
+        }
+        await writeSnapshot(snapshot);
+      } catch (err) {
+        console.warn('Data sudah tersimpan di cloud; cache lokal tidak berhasil diperbarui.', err);
+      }
+      setStatus('● Cloud Synced');
+      return true;
+    }
+
+    // Offline edits are display-only and will not overwrite cloud on reconnection.
     try {
       await writeSnapshot(snapshot);
-      setStatus(navigator.onLine ? '● Tersimpan di HP · Menunggu Sync' : '● Offline · Tersimpan di HP');
-      if (navigator.onLine) syncLocalSnapshot().catch(console.error);
+      setStatus('● Offline · Perubahan lokal sementara');
       return true;
     } catch (err) {
-      console.error('Daily Task gagal menyimpan lokal:', err);
-      setStatus(navigator.onLine ? '● Penyimpanan lokal gagal · Mencoba cloud' : '● Gagal menyimpan lokal saat offline');
-      // IndexedDB can be unavailable or full. Preserve the original cloud-save path as a fallback.
-      if (navigator.onLine && originalSaveData) {
-        try { return await originalSaveData(); }
-        catch (cloudErr) { console.error('Cadangan cloud juga gagal:', cloudErr); }
-      }
+      console.error('Gagal menyimpan cache sementara:', err);
+      setStatus('● Offline · Gagal menyimpan perubahan');
       return false;
     }
   };
@@ -300,10 +325,10 @@
   };
 
   window.addEventListener('online', () => {
-    if (currentUser) syncLocalSnapshot().catch(console.error);
+    if (currentUser) window.loadDataFromSupabase().catch(console.error);
   });
   window.addEventListener('focus', () => {
-    if (currentUser && navigator.onLine) syncLocalSnapshot().catch(console.error);
+    if (currentUser && navigator.onLine) window.loadDataFromSupabase().catch(console.error);
   });
 
   if (navigator.storage && navigator.storage.persist) {
