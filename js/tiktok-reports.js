@@ -335,6 +335,18 @@
       videoStats.set(id,item);
     }
     const videoRows=[...videoStats.values()].sort((a,b)=>b.orders.size-a.orders.size||b.paidEarnings-a.paidEarnings||b.units-a.units);
+    const scheduleLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
+    videoRows.forEach(video=>{
+      const linked=productRows.filter(product=>product.noteId&&product.videos.has(video.id));
+      const noteIds=[...new Set(linked.map(product=>String(product.noteId)))];
+      const logs=scheduleLogs.filter(log=>noteIds.includes(String(log.noteId)));
+      const relatedVideoIds=new Set(productRows.filter(product=>noteIds.includes(String(product.noteId))).flatMap(product=>[...product.videos.keys()]));
+      if(noteIds.length===1&&relatedVideoIds.size===1&&logs.length===1){
+        const log=logs[0]; video.scheduleLabel=String(log.dateKey||'')+' '+String(log.time||'')+' WIB';
+      }else if(logs.length){
+        video.scheduleLabel=logs.length+' slot Jadwal produk ini · belum bisa dipastikan per video';
+      }else video.scheduleLabel='Belum terhubung ke Jadwal';
+    });
     const rowsWithContent=rows.filter(r=>String(r.contentId||'').trim()).length;
     const rowsWithoutContent=rows.length-rowsWithContent;
     const aiInput={period:rangeLabel+' ('+fromKey+' s.d. '+toKey+')',totals:{rows:rows.length,uniqueOrders:uniqueOrders.size,units,gmv,earnings},statuses:counts,products:productRows.slice(0,40).map(p=>({name:p.name,orders:p.orders.size,units:p.units,gmv:p.gmv,earnings:p.paidEarnings,estimatedCommission:p.estimatedCommission,actualCommission:p.actualCommission,finalEarnings:p.finalEarnings}))};
@@ -379,7 +391,7 @@
       </section>
       <section class="rounded-xl border border-sky-900/50 bg-slate-900/60 p-2">
         <div class="mb-1.5 flex items-center justify-between gap-2"><div><p class="text-[11px] font-semibold text-white">Performa per video</p><p class="text-[9px] text-slate-500">Diurutkan dari jumlah pesanan unik, lalu komisi selesai.</p></div><span class="text-[9px] text-sky-300">${number(videoRows.length)} video</span></div>
-        ${videoRows.length?'<div class="divide-y divide-slate-800">'+videoRows.map((v,i)=>'<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">'+(i+1)+'.</span><div class="min-w-0 flex-1"><p class="truncate text-[10px] font-semibold text-sky-300">Content ID '+esc(v.id)+'</p><p class="text-[9px] font-medium text-amber-300">Waktu unggah: '+esc('lihat Jadwal · tidak dibaca dari ID konten')+'</p><p class="text-[9px] text-slate-400">'+number(v.orders.size)+' pesanan · '+number(v.units)+' unit · '+number(v.products.size)+' produk</p><p class="text-[9px] text-slate-500">'+(v.products.size?[...v.products].slice(0,2).map(esc).join(' · '):'Nama produk tidak tersedia')+'</p></div><div class="shrink-0 text-right">'+(v.url?'<button type="button" data-tiktok-open="'+esc(v.url)+'" class="mb-1 rounded bg-sky-500/10 px-2 py-1 text-[9px] font-semibold text-sky-300">Buka video ↗</button>':'')+'<p class="text-[10px] font-semibold text-emerald-300">'+money(v.paidEarnings)+'</p><p class="text-[8px] text-slate-500">komisi selesai</p></div></div>').join('')+'</div>':'<p class="rounded-lg border border-dashed border-slate-700 p-2 text-[10px] text-slate-400">Belum ada Content ID pada periode ini.</p>'}
+        ${videoRows.length?'<div class="divide-y divide-slate-800">'+videoRows.map((v,i)=>'<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">'+(i+1)+'.</span><div class="min-w-0 flex-1"><p class="truncate text-[10px] font-semibold text-sky-300">Content ID '+esc(v.id)+'</p><p class="text-[9px] font-medium text-amber-300">Jadwal: '+esc(v.scheduleLabel||'Belum terhubung ke Jadwal')+'</p><p class="text-[9px] text-slate-400">'+number(v.orders.size)+' pesanan · '+number(v.units)+' unit · '+number(v.products.size)+' produk</p><p class="text-[9px] text-slate-500">'+(v.products.size?[...v.products].slice(0,2).map(esc).join(' · '):'Nama produk tidak tersedia')+'</p></div><div class="shrink-0 text-right">'+(v.url?'<button type="button" data-tiktok-open="'+esc(v.url)+'" class="mb-1 rounded bg-sky-500/10 px-2 py-1 text-[9px] font-semibold text-sky-300">Buka video ↗</button>':'')+'<p class="text-[10px] font-semibold text-emerald-300">'+money(v.paidEarnings)+'</p><p class="text-[8px] text-slate-500">komisi selesai</p></div></div>').join('')+'</div>':'<p class="rounded-lg border border-dashed border-slate-700 p-2 text-[10px] text-slate-400">Belum ada Content ID pada periode ini.</p>'}
         <p class="mt-1 text-[8px] text-slate-500">${number(rowsWithContent)} dari ${number(rows.length)} baris memiliki Content ID · ${number(rowsWithoutContent)} tanpa Content ID. Ranking ini mengukur pesanan/komisi dari ekspor, bukan views atau conversion rate.</p>
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-2">
