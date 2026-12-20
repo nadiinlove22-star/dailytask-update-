@@ -10,9 +10,12 @@ global.currentUser = { id: 'user-test-1', email: 'tester@example.com' };
 global.userName = 'Tester';
 global.tasks = [{ id: 'task-1', title: 'Tes offline' }];
 global.progressData = { '2026-12-20': { done: 2 } };
-global.renderNotes = () => {};
-global.renderAnalysisTab = () => {};
-global.renderAffiliateSchedule = () => {};
+const hiddenTabRenderCalls = { notes: 0, analysis: 0, schedule: 0, tasks: 0 };
+global.localStorage = { getItem: () => 'tasks' };
+global.renderTodoList = () => { hiddenTabRenderCalls.tasks++; };
+global.renderNotes = () => { hiddenTabRenderCalls.notes++; };
+global.renderAnalysisTab = () => { hiddenTabRenderCalls.analysis++; };
+global.renderAffiliateSchedule = () => { hiddenTabRenderCalls.schedule++; };
 
 let remoteStamp = null;
 const upserts = [];
@@ -45,6 +48,9 @@ async function readStored() {
 (async () => {
   await window.loadDataFromSupabase();
   assert.equal(tasks[0].title, 'Tes offline');
+  assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
+    'loading data should not render hidden tabs');
+  assert.ok(hiddenTabRenderCalls.tasks > 0, 'only the active task tab should be refreshed');
 
   tasks = [{ id: 'task-2', title: 'Disimpan tanpa internet' }];
   progressData = { offline: true };
@@ -57,6 +63,8 @@ async function readStored() {
   progressData = {};
   await window.loadDataFromSupabase();
   assert.equal(tasks[0].title, 'Disimpan tanpa internet', 'local snapshot should restore after reload');
+  assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
+    'restoring a local snapshot should not render hidden tabs');
 
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   dispatchEvent({ type: 'online' });
