@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-task-shell-v5';
+const CACHE_NAME = 'daily-task-shell-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,8 @@ const CORE_ASSETS = [
   './js/ui.js?v=20261220-02',
   './js/advanced.js?v=20261220-36',
   './js/tiktok-reports.js?v=20261220-36',
-  './js/app.js?v=20261220-02'
+  './js/gallery.js?v=20261220-01',
+  './js/app.js?v=20261220-03'
 ];
 const OPTIONAL_ASSETS = [
   'https://cdn.tailwindcss.com',
