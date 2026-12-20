@@ -1,19 +1,11 @@
-name: Build Daily Task Android APK
+name: Build Daily Task signed Android APK
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - android-wrapper
       - offline-first
-      - offline-resource-cache
-      - performance-native-v2
-      - private-storage-layout
-      - security-no-gallery
-      - storage-performance-optimization
     paths:
-      # APK builds are reserved for native Android / build-system changes.
-      # JavaScript and web UI changes continue through the OTA workflow.
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
@@ -21,7 +13,7 @@ on:
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -42,6 +34,19 @@ jobs:
         run: node --check js/offline.js && node --check js/tiktok-reports.js && node --check js/ui.js && node --check js/advanced.js && node --check js/app.js && node --check sw.js && node --check tests/offline-layer.test.cjs && node --check tests/performance-cache.test.cjs && node --check tests/security-no-gallery.test.cjs && node --check js/performance.js
       - name: Test offline persistence and sync behavior
         run: npm install --no-save fake-indexeddb && node tests/offline-layer.test.cjs && node tests/performance-cache.test.cjs && node tests/security-no-gallery.test.cjs && node tests/tiktok-report-date.test.cjs
+      - name: Require permanent signing credentials
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "::error::Missing ANDROID_KEYSTORE_BASE64 repository secret"; exit 1)
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || (echo "::error::Missing ANDROID_KEYSTORE_PASSWORD repository secret"; exit 1)
+          test -n "$ANDROID_KEY_ALIAS" || (echo "::error::Missing ANDROID_KEY_ALIAS repository secret"; exit 1)
+          test -n "$ANDROID_KEY_PASSWORD" || (echo "::error::Missing ANDROID_KEY_PASSWORD repository secret"; exit 1)
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/daily-task-release.jks"
+          test -s "$RUNNER_TEMP/daily-task-release.jks"
       - name: Package web app and offline runtime into APK
         run: |
           mkdir -p app/src/main/assets/www/vendor
@@ -49,7 +54,6 @@ jobs:
           cp -R js app/src/main/assets/www/
           curl -fL --retry 3 "https://cdn.tailwindcss.com" -o app/src/main/assets/www/vendor/tailwindcss.js
           curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" -o app/src/main/assets/www/vendor/supabase.js
-          # Android uses bundled local libraries instead of waiting for external CDNs.
           sed -i 's#https://cdn.tailwindcss.com#./vendor/tailwindcss.js#g' app/src/main/assets/www/index.html
           sed -i 's#https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1#./vendor/supabase.js#g' app/src/main/assets/www/index.html
           curl -fL --retry 3 "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" -o app/src/main/assets/www/vendor/xlsx.full.min.js
@@ -58,23 +62,27 @@ jobs:
           test -s app/src/main/assets/www/vendor/tailwindcss.js
           test -s app/src/main/assets/www/vendor/supabase.js
           test -s app/src/main/assets/www/vendor/xlsx.full.min.js
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Verify APK contains bundled offline app
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/daily-task-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+      - name: Verify APK contents and permanent signature
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
           unzip -l "$APK" | grep -q "assets/www/index.html"
           unzip -l "$APK" | grep -q "assets/www/js/offline.js"
           unzip -l "$APK" | grep -q "assets/www/vendor/tailwindcss.js"
           unzip -l "$APK" | grep -q "assets/www/vendor/supabase.js"
           unzip -l "$APK" | grep -q "assets/www/vendor/xlsx.full.min.js"
-      - name: Upload APK artifact
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Daily-Task-offline-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Daily-Task-2.0.1-signed
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
-
-      # Publishing is intentionally paused until a stable signing key is configured.
-      # Debug APKs remain available as short-lived CI artifacts for testing only.
+          retention-days: 30
