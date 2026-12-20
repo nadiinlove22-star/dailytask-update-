@@ -17,21 +17,31 @@ global.renderNotes = () => { hiddenTabRenderCalls.notes++; };
 global.renderAnalysisTab = () => { hiddenTabRenderCalls.analysis++; };
 global.renderAffiliateSchedule = () => { hiddenTabRenderCalls.schedule++; };
 
-let remoteStamp = null;
+let cloudRow = null;
 const upserts = [];
 global.supabaseClient = {
   from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: remoteStamp ? { updated_at: remoteStamp } : null, error: null }) }) }),
-    upsert: async (payload) => { upserts.push(payload); return { error: null }; }
+    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: cloudRow, error: null }) }) }),
+    upsert: async payload => {
+      upserts.push(payload);
+      cloudRow = { ...payload, updated_at: payload.updated_at || '2026-12-21T00:00:00.000Z' };
+      return { error: null };
+    }
   })
+};
+global.saveData = async () => {
+  const { error } = await supabaseClient.from('user_data').upsert({
+    user_id: currentUser.id, user_name: userName, tasks, progress_data: progressData,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id' });
+  return !error;
 };
 const listeners = {};
 global.addEventListener = (name, fn) => { (listeners[name] ||= []).push(fn); };
-global.dispatchEvent = (event) => { for (const fn of listeners[event.type] || []) fn(event); };
+global.dispatchEvent = event => { for (const fn of listeners[event.type] || []) fn(event); };
 
 vm.runInThisContext(fs.readFileSync('js/offline.js', 'utf8'), { filename: 'js/offline.js' });
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function readStored() {
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open('daily-task-offline', 1);
@@ -48,37 +58,54 @@ async function readStored() {
 (async () => {
   await window.loadDataFromSupabase();
   assert.equal(tasks[0].title, 'Tes offline');
+  assert.ok(hiddenTabRenderCalls.tasks > 0, 'active tab should be refreshed');
   assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
     'loading data should not render hidden tabs');
-  assert.ok(hiddenTabRenderCalls.tasks > 0, 'only the active task tab should be refreshed');
 
-  tasks = [{ id: 'task-2', title: 'Disimpan tanpa internet' }];
+  tasks = [{ id: 'task-local', title: 'Perubahan offline sementara' }];
   progressData = { offline: true };
   assert.equal(await window.saveData(), true);
-  const first = await readStored();
-  assert.equal(first.dirty, true);
-  assert.equal(first.tasks[0].title, 'Disimpan tanpa internet');
+  const local = await readStored();
+  assert.equal(local.dirty, false, 'offline snapshot must never be queued for blind cloud upload');
 
   tasks = [];
   progressData = {};
   await window.loadDataFromSupabase();
-  assert.equal(tasks[0].title, 'Disimpan tanpa internet', 'local snapshot should restore after reload');
-  assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
-    'restoring a local snapshot should not render hidden tabs');
+  assert.equal(tasks[0].title, 'Perubahan offline sementara', 'offline cache may be shown while offline');
 
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   dispatchEvent({ type: 'online' });
-  await sleep(100);
-  assert.equal(upserts.length, 1, 'offline changes should sync when connection returns');
-  assert.equal(upserts[0].tasks[0].title, 'Disimpan tanpa internet');
-  assert.equal((await readStored()).dirty, false, 'successful sync should clear dirty flag');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(upserts.length, 0, 'reconnection must not upload offline cache automatically');
 
-  tasks = [{ id: 'task-3', title: 'Edit lokal terbaru' }];
-  await window.saveData();
-  remoteStamp = '2099-01-01T00:00:00.000Z';
-  dispatchEvent({ type: 'online' });
-  await sleep(100);
-  assert.equal(upserts.length, 1, 'newer cloud data must not be overwritten');
-  assert.equal((await readStored()).dirty, true, 'conflicted local data must be retained');
-  process.stdout.write('PASS: local persistence, reload restore, online sync, and cloud-conflict protection\\n');
+  cloudRow = {
+    user_id: currentUser.id, user_name: 'Tester',
+    tasks: [{ id: 'cloud-task', title: 'Data resmi Supabase' }],
+    progress_data: { cloud: true }, updated_at: '2026-12-21T01:00:00.000Z'
+  };
+  await window.loadDataFromSupabase();
+  assert.equal(tasks[0].title, 'Data resmi Supabase', 'cloud must replace stale local cache when online');
+  assert.equal(progressData.cloud, true);
+  assert.equal((await readStored()).dirty, false);
+
+  tasks = [{ id: 'cloud-edit', title: 'Simpan langsung ke cloud' }];
+  progressData = { saved: true };
+  assert.equal(await window.saveData(), true, 'online save should use the original cloud writer');
+  assert.equal(cloudRow.tasks[0].title, 'Simpan langsung ke cloud');
+  assert.equal((await readStored()).dirty, false);
+
+  cloudRow = {
+    ...cloudRow,
+    tasks: [{ id: 'newer-cloud', title: 'Cloud diperbarui dari perangkat lain' }],
+    progress_data: { newest: true },
+    updated_at: '2026-12-22T01:00:00.000Z'
+  };
+  await window.loadDataFromSupabase();
+  assert.equal(tasks[0].title, 'Cloud diperbarui dari perangkat lain',
+    'newer cloud data must always win over a stale local snapshot');
+  assert.equal(progressData.newest, true);
+
+  assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
+    'cloud refresh should not render hidden tabs');
+  process.stdout.write('PASS: cloud-first loading, direct online saves, offline display-only cache, and no blind offline upload\\n');
 })().catch(error => { console.error(error); process.exitCode = 1; });
