@@ -1609,20 +1609,12 @@
       main.append(name, meta);
       const actions = document.createElement('div');
       actions.className = 'flex shrink-0 items-center gap-0.5';
-      const copyLink = document.createElement('button');
-      copyLink.type = 'button';
-      copyLink.className = 'h-7 rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-1.5 text-[10px] font-semibold text-cyan-300 active:scale-95';
-      copyLink.textContent = 'Link';
-      copyLink.title = 'Salin link produk Shopee saja';
-      copyLink.disabled = !linkText.trim();
-      copyLink.classList.toggle('opacity-40', copyLink.disabled);
-      copyLink.addEventListener('click', () => copyNote(note.id, 'link'));
       const copyAll = document.createElement('button');
       copyAll.type = 'button';
       copyAll.className = 'h-7 rounded-lg bg-emerald-500/15 border border-emerald-500/25 px-2 text-[10px] font-semibold text-emerald-300 active:scale-95';
       copyAll.textContent = 'Shopee';
-      copyAll.title = 'Salin satu variasi caption + hashtag Shopee secara acak';
-      copyAll.disabled = !captionText.length;
+      copyAll.title = 'Salin link dan satu variasi caption + hashtag Shopee secara terpisah';
+      copyAll.disabled = !linkText.trim() && !captionText.length;
       copyAll.classList.toggle('opacity-40', copyAll.disabled);
       copyAll.addEventListener('click', () => copyNote(note.id, 'shopee'));
       const copyTikTok = document.createElement('button');
@@ -1674,7 +1666,7 @@
         makeMenuButton('🗑 Hapus', 'Hapus catatan', () => deleteNote(note.id), false)
       );
       more.append(summary, menu);
-      actions.append(counter, edit, deleteButton, copyLink, copyTikTok, more, copyAll);
+      actions.append(counter, edit, deleteButton, copyTikTok, more, copyAll);
       card.append(icon, main, actions);
       host.appendChild(card);
     });
@@ -2059,36 +2051,39 @@
     const note = getNotes()[index];
     const legacyCaption = [note.caption !== undefined ? (note.caption || '') : (note.content || ''), (note.hashtags || '')].map(v => String(v).trim()).filter(Boolean).join(' ');
     const variations = (Array.isArray(note.captionVariations) ? note.captionVariations : []).map(v => String(v || '').trim()).filter(Boolean);
-    const availableCaptions = platform === 'link' ? [] : platform === 'tiktok'
+    const availableCaptions = platform === 'tiktok'
       ? (Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : []).map(v => String(v || '').trim()).filter(Boolean)
       : (variations.length ? variations : (legacyCaption ? [legacyCaption] : []));
     const selectedCaption = availableCaptions.length ? availableCaptions[Math.floor(Math.random() * availableCaptions.length)] : '';
     const legacyText = String(note.caption !== undefined ? (note.caption || '') : (note.content || '')).trim();
     const legacyUrls = legacyText.match(/https?:\/\/[^\s]+/g) || [];
     const link = String(note.link || (legacyUrls.length ? legacyUrls.join('\n') : '')).trim();
-    const copyValue = platform === 'link' ? link : selectedCaption;
-    if (!copyValue) {
+    const entries = platform === 'shopee'
+      ? [{label:'link',text:link},{label:'caption + hashtag',text:selectedCaption}].filter(item => item.text)
+      : [{label:'caption + hashtag',text:selectedCaption}].filter(item => item.text);
+    if (!entries.length) {
       showNotesFeedback(platform === 'tiktok'
         ? 'Caption TikTok untuk "' + note.name + '" masih kosong.'
-        : platform === 'link'
-          ? 'Link Shopee untuk "' + note.name + '" masih kosong.'
-          : 'Caption Shopee untuk "' + note.name + '" masih kosong.');
+        : 'Link dan caption Shopee untuk "' + note.name + '" masih kosong.');
       return;
     }
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(copyValue);
-      } else {
-        const area = document.createElement('textarea');
-        area.value = copyValue;
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        area.setAttribute('readonly', '');
-        document.body.appendChild(area);
-        area.select();
-        const ok = document.execCommand('copy');
-        area.remove();
-        if (!ok) throw new Error('copy failed');
+      for (let i = 0; i < entries.length; i++) {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(entries[i].text);
+        } else {
+          const area = document.createElement('textarea');
+          area.value = entries[i].text;
+          area.style.position = 'fixed';
+          area.style.opacity = '0';
+          area.setAttribute('readonly', '');
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          if (!ok) throw new Error('copy failed');
+        }
+        if (i < entries.length - 1) await new Promise(resolve => setTimeout(resolve, 450));
       }
       if(selectedCaption) {
         const copiedAt=new Date(), dateKey=copiedAt.getFullYear()+'-'+String(copiedAt.getMonth()+1).padStart(2,'0')+'-'+String(copiedAt.getDate()).padStart(2,'0');
@@ -2121,7 +2116,7 @@
           await saveNotes();
         }
       }
-      showNotesFeedback(platform === 'link' ? 'Link ' + note.name : note.name, true);
+      showNotesFeedback(platform === 'shopee' ? 'Link + caption Shopee ' + note.name : note.name, true);
     } catch (_) {
       showNotesFeedback('Penyalinan tidak lengkap. Catatan tidak dipindahkan. Coba lagi dan periksa izin clipboard.');
     }
