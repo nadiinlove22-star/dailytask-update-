@@ -582,7 +582,9 @@
             const row={};let hasValue=false;
             for(const h of sheetHeaders){
               const cell=cellAt(ri,h.ci),target=cell?.l?.Target||cell?.l?.target;
-              let value=cellText(cell);
+              const isDateColumn=[...aliases.orderDate,...aliases.payoutDate].some(alias=>norm(alias)===norm(h.key));
+              let value=isDateColumn&&cell&&typeof cell.v==='number'&&cell.v>20000&&cell.v<80000
+                ? reportDateISO(cell.v) : cellText(cell);
               if(target){row[h.key+' URL']=target;if(!value)value=target;}
               row[h.key]=value;if(String(value).trim())hasValue=true;
             }
