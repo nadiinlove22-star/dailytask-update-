@@ -70,7 +70,17 @@ class MainActivity : Activity() {
             })
             .build()
 
-        webView = WebView(this)
+        // Configure the WebView as the single, hardware-accelerated app surface.
+        // Keeping the renderer at important priority reduces background renderer
+        // eviction on lower-memory Android devices.
+        webView = WebView(this).apply {
+            setBackgroundColor(android.graphics.Color.rgb(16, 20, 18))
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true)
+            }
+        }
         offlineView = TextView(this).apply {
             text = "Daily Task\n\nAplikasi lokal tidak dapat dibuka. Tutup lalu buka kembali aplikasi."
             textSize = 16f
@@ -99,6 +109,9 @@ class MainActivity : Activity() {
             loadsImagesAutomatically = true
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             allowFileAccess = false
             allowContentAccess = false
@@ -212,7 +225,19 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            WebView.resumeTimers()
+        }
         checkForOtaUpdate()
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized) {
+            webView.onPause()
+            WebView.pauseTimers()
+        }
+        super.onPause()
     }
 
     private fun serveAppAsset(path: String, apkAssets: WebViewAssetLoader.AssetsPathHandler): WebResourceResponse? {
