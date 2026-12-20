@@ -1545,12 +1545,38 @@
     if (!host) return;
     host.innerHTML = '';
     const notes = getNotes();
+    // Build upload counters once for all notes; avoid rescanning the full schedule per product.
+    const uploadCountByNote = new Map();
+    try {
+      const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
+      const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
+      const startDate=affiliateGridStartDate(), sequenceByDay=new Map();
+      Object.keys(doneSlots).forEach(key=>{
+        if(doneSlots[key]!==true||!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}:\\d{2}$/.test(key)) return;
+        const split=key.split('_'), dateKey=split[0], time=split[1], code=slotProducts[key];
+        let noteId='';
+        if(code) {
+          const assigned=productAssignments[dateKey+'_'+code];
+          noteId=assigned?String(assigned):String(slotNoteIds[key]||'');
+        } else {
+          noteId=String(slotNoteIds[key]||'');
+          if(!noteId) {
+            const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
+            const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
+            if(!sequenceByDay.has(dayIndex)) sequenceByDay.set(dayIndex,affiliateSequenceForDay(dayIndex));
+            const sequence=sequenceByDay.get(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
+            const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
+            if(plannedCode) noteId=String(productAssignments[dateKey+'_'+plannedCode]||'');
+          }
+        }
+        if(noteId) uploadCountByNote.set(noteId,(uploadCountByNote.get(noteId)||0)+1);
+      });
+    } catch(err) { console.error('Gagal menghitung counter catatan:',err); }
     if (!notes.length) {
       const empty = document.createElement('div');
       empty.className = 'rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 text-center';
       empty.innerHTML = '<div class="text-2xl mb-2">📝</div><p class="text-sm font-semibold text-slate-200">Belum ada catatan</p><p class="mt-1 text-xs text-slate-500">Simpan teks dan kumpulan link favoritmu di sini.</p>';
       host.appendChild(empty);
-      if(typeof renderAnalysisTab==='function') renderAnalysisTab();
       return;
     }
     notes.forEach((note, index) => {
@@ -1567,34 +1593,7 @@
       name.textContent = note.name || 'Catatan tanpa nama';
       const meta = document.createElement('p');
       meta.className = 'mt-0.5 text-[10px] leading-tight text-slate-500';
-      let uploadCount = 0;
-      try {
-        const doneSlots=affiliateGridDoneData(), slotNoteIds=affiliateGridSlotNoteIds();
-        const slotProducts=affiliateGridSlotProducts(), productAssignments=affiliateGridProductNoteMap();
-          uploadCount=Object.keys(doneSlots).filter(key=>{
-          if(doneSlots[key]!==true||!/^\d{4}-\d{2}-\d{2}_\d{2}:\d{2}$/.test(key)) return false;
-          // Prefer the date-specific product assignment over an old slot snapshot.
-          // This prevents a stale note ID (e.g. Wiper) from overriding today's A assignment.
-          const split=key.split('_'), dateKey=split[0], time=split[1];
-          const code=slotProducts[key];
-          if(code) {
-            const assigned=productAssignments[dateKey+'_'+code];
-            if(assigned) return String(assigned)===String(note.id);
-            return String(slotNoteIds[key]||'')===String(note.id);
-          }
-          if(String(slotNoteIds[key]||'')===String(note.id)) return true;
-          // Backfill older completed slots that have no stored product code.
-          const parts=dateKey.split('-').map(Number), slotDate=new Date(parts[0],parts[1]-1,parts[2],12);
-          const startDate=affiliateGridStartDate();
-          const dayIndex=Math.max(0,Math.floor((slotDate.getTime()-startDate.getTime())/86400000));
-          const sequence=affiliateSequenceForDay(dayIndex), slotIndex=affiliateGridTimes.indexOf(time);
-          const plannedCode=slotIndex>=0?sequence[slotIndex]:null;
-          return !!plannedCode&&String(productAssignments[dateKey+'_'+plannedCode]||'')===String(note.id);
-          }).length;
-
-      } catch (err) {
-        console.error('Gagal menghitung counter catatan:', note && note.id, err);
-      }
+      const uploadCount = uploadCountByNote.get(String(note.id)) || 0;
       const rawCaptionValues = Array.isArray(note.captionVariations) ? note.captionVariations : [note.caption !== undefined ? (note.caption || '') : (note.content || '')];
       const tiktokValues = Array.isArray(note.tiktokCaptionVariations) ? note.tiktokCaptionVariations : [];
       const legacyRaw = String(note.caption !== undefined ? (note.caption || '') : (note.content || '')).trim();
@@ -1670,7 +1669,6 @@
       host.appendChild(card);
     });
     refreshAffiliateProductAssignmentOptions();
-    if(typeof renderAnalysisTab==='function') renderAnalysisTab();
   }
   let editingNoteId = null;
   function openNoteEditor(note) {
