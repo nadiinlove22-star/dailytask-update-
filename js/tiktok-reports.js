@@ -216,7 +216,17 @@
     const rangeLabel=reportPeriod==='day'?'Hari ini':reportPeriod==='week'?'Minggu ini':reportPeriod==='month'?'Bulan ini':new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
     const paid=rows.filter(r=>statusGroup(r.status)==='paid');
     const uniqueOrders=new Set(rows.map(r=>r.orderId).filter(Boolean));
-    const earnings=paid.reduce((s,r)=>s+(r.finalEarnings||r.actualCommission),0);
+    const earnings=paid.reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0);
+    const sourceKeys=[...new Set([...(report.headers||[]),...allRows.flatMap(r=>Object.keys(r.raw||{}))])].filter(k=>!/^__source/i.test(k));
+    const sourceKeyObject=Object.fromEntries(sourceKeys.map(k=>[k,'']));
+    const hasSourceField=field=>!!findKey(sourceKeyObject,aliases[field]||[],field);
+    const sumField=field=>rows.reduce((sum,r)=>sum+(Number(r[field])||0),0);
+    const financialFields=[
+      ['estimatedCommission','Komisi estimasi'],
+      ['actualCommission','Komisi aktual'],
+      ['tax','Pajak komisi'],
+      ['finalEarnings','Pendapatan final']
+    ].filter(([field])=>hasSourceField(field));
     const units=rows.reduce((s,r)=>s+r.quantity,0);
     const gmv=rows.reduce((s,r)=>s+r.gmv,0);
     const contents=new Set(rows.map(r=>r.contentId).filter(Boolean));
@@ -228,17 +238,22 @@
       const aiMatched=aiNoteId?notes.find(n=>String(n.id)===String(aiNoteId)):null;
       const matched=aiMatched||matchNoteName(r.product,notes),displayName=matched?.name||r.product;
       const key=matched?('note:'+matched.id):(r.productId||r.product);
-      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,productUrl:''};
+      const p=products.get(key)||{name:displayName,matched:!!matched,orders:new Set(),units:0,earnings:0,estimatedCommission:0,actualCommission:0,tax:0,finalEarnings:0,productUrl:''};
       if(!p.productUrl&&r.productUrl)p.productUrl=r.productUrl;
       if(r.orderId)p.orders.add(r.orderId);
       p.units+=r.quantity;
       // Show commission available in the export; estimated commission is used
       // when actual/final earnings have not been populated yet.
-      p.earnings+=r.finalEarnings>0?r.finalEarnings:(r.actualCommission>0?r.actualCommission:r.estimatedCommission);
+      p.estimatedCommission+=r.estimatedCommission;
+      p.actualCommission+=r.actualCommission;
+      p.tax+=r.tax;
+      p.finalEarnings+=r.finalEarnings;
+      p.earnings+=r.finalEarnings||r.actualCommission||r.estimatedCommission;
       products.set(key,p);
     }
     const productRows=[...products.values()].sort((a,b)=>b.earnings-a.earnings);
-    const metric=(label,value,sub,accent='text-white')=>`<div class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-3"><p class="text-[10px] text-slate-400">${label}</p><p class="mt-1 break-words text-base font-bold tabular-nums ${accent}">${value}</p><p class="mt-0.5 text-[9px] text-slate-500">${sub}</p></div>`;
+    const sourceDetailHtml = `<details class="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2"><summary class="cursor-pointer text-[11px] font-medium text-slate-300">Semua data sumber · ${number(rows.length)} baris · ${number(sourceKeys.length)} kolom</summary><div class="mt-2 max-h-96 overflow-auto rounded-lg border border-slate-800"><table class="min-w-full border-collapse text-[10px]"><thead class="sticky top-0 bg-slate-800"><tr>${sourceKeys.map(h=>`<th class="whitespace-nowrap border-b border-slate-700 px-2 py-2 text-left text-slate-300">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr class="border-b border-slate-800/80">${sourceKeys.map(h=>`<td class="whitespace-nowrap px-2 py-2 text-slate-300">${esc(r.raw?.[h]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+        const metric=(label,value,sub,accent='text-white')=>`<div class="min-w-0 rounded-xl border border-slate-800 bg-slate-900/80 p-3"><p class="text-[10px] text-slate-400">${label}</p><p class="mt-1 break-words text-base font-bold tabular-nums ${accent}">${value}</p><p class="mt-0.5 text-[9px] text-slate-500">${sub}</p></div>`;
     const status=(label,n,cls)=>`<span class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] ${cls}">${label} <b class="text-white">${number(n)}</b></span>`;
     host.innerHTML=`
       <section class="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
@@ -257,6 +272,7 @@
         ${metric('GMV',money(gmv),'Nilai transaksi')}
         ${metric('Pesanan selesai',number(counts.paid),number(rows.length?Math.round(counts.paid/rows.length*100):0)+'% dari baris','text-emerald-300')}
         ${metric('Produk terjual',number(productRows.length),'Produk unik')}
+        ${financialFields.map(([field,label])=>metric(label,money(sumField(field)),'Total seluruh status',field==='finalEarnings'?'text-emerald-300':'text-sky-300')).join('')}
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div class="mb-2 flex items-center justify-between"><p class="text-xs font-semibold text-white">Status pesanan</p><span class="text-[10px] text-slate-500">${number(rows.length)} data</span></div>
@@ -264,8 +280,9 @@
       </section>
       <section class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div class="mb-2 flex items-center justify-between gap-2"><div><p class="text-xs font-semibold text-white">Produk</p><p id="tiktok-report-ai-match-status" class="mt-0.5 text-[9px] text-slate-500">${aiMatchCache?.fingerprint===matchFingerprint?'Pencocokan Gemini tersimpan':'Nama produk akan dicocokkan dengan Catatan'}</p></div><div class="flex items-center gap-2"><span class="text-[10px] text-slate-500">${number(productRows.length)} produk</span><button type="button" onclick="matchTikTokReportProducts()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] text-sky-300">Cocokkan AI</button></div></div>
-        <div class="divide-y divide-slate-800">${productRows.slice(0,50).map((p,i)=>`<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span><div class="min-w-0 flex-1"><p class="break-words text-[11px] font-medium ${p.productUrl?'text-sky-300':''}">${p.productUrl?`<a href="${esc(p.productUrl)}" title="Buka produk di TikTok">${esc(p.name)} ↗</a>`:esc(p.name)}</p><p class="mt-0.5 text-[9px] text-slate-500">${number(p.orders.size)} order · ${number(p.units)} unit${p.matched?' · Catatan':''}</p></div><span class="shrink-0 text-right text-[10px] font-semibold text-emerald-300">${money(p.earnings)}</span></div>`).join('')}</div>
+        <div class="divide-y divide-slate-800">${productRows.map((p,i)=>`<div class="flex items-center gap-2 py-2"><span class="w-5 shrink-0 text-[10px] text-slate-500">${i+1}.</span><div class="min-w-0 flex-1"><p class="break-words text-[11px] font-medium ${p.productUrl?'text-sky-300':''}">${p.productUrl?`<a href="${esc(p.productUrl)}" title="Buka produk di TikTok">${esc(p.name)} ↗</a>`:esc(p.name)}</p><p class="mt-0.5 text-[9px] text-slate-500">${number(p.orders.size)} order · ${number(p.units)} unit${p.matched?' · Catatan':''}</p></div><span class="shrink-0 text-right text-[10px] font-semibold text-emerald-300">${money(p.earnings)}</span></div>`).join('')}</div>
       </section>
+      ${sourceDetailHtml}
       <details class="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2"><summary class="cursor-pointer text-[11px] font-medium text-slate-300">Detail data sumber</summary><div class="mt-2 grid grid-cols-3 gap-2 text-[10px]"><div><span class="text-slate-500">Content ID</span><p class="font-semibold text-white">${number(contents.size)}</p></div><div><span class="text-slate-500">Kolom</span><p class="font-semibold text-white">${number(report.headers?.length||0)}</p></div><div><span class="text-slate-500">Sheet</span><p class="font-semibold text-white">${number(report.sheets?.length||1)}</p></div></div><p class="mt-2 text-[9px] text-slate-500">Semua kolom sumber tetap disimpan. File: ${esc(report.sourceName||'TikTok')} · ${esc(report.importedAt||'')}</p></details>
       <div class="flex justify-end"><button type="button" onclick="clearTikTokReport()" class="px-2 py-1 text-[10px] text-rose-400">Hapus laporan</button></div>`;
   }
