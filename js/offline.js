@@ -206,7 +206,7 @@
     }
   };
 
-  window.loadDataFromSupabase = async function loadDataOfflineFirst(callback) {
+  window.loadDataFromSupabase = async function loadDataCloudFirst(callback) {
     if (!currentUser || !supabaseClient) {
       tasks = [];
       progressData = {};
@@ -215,31 +215,27 @@
       return;
     }
 
-    let local = null;
-    try {
-      local = await readSnapshot(currentUser.id);
-    } catch (err) {
-      console.error('Gagal membaca cache lokal Daily Task:', err);
-      // If local storage is unavailable, retain the app's proven cloud-loading behavior.
-      if (navigator.onLine && originalLoadDataFromSupabase) {
-        setStatus('● Cache lokal tidak tersedia · Memuat cloud');
-        return originalLoadDataFromSupabase(callback);
-      }
-    }
-
-    if (local) {
-      applySnapshot(local);
-      setStatus(local.dirty ? '● Data lokal · Menunggu Sync' : '● Data lokal dimuat');
-      repaint(callback);
-      if (!navigator.onLine) return;
-    }
-
+    // Offline: show the last local snapshot, but never treat it as newer than cloud.
     if (!navigator.onLine) {
-      if (!local) setStatus('● Offline · Belum ada data tersimpan di HP');
-      if (!local) repaint(callback);
+      try {
+        const local = await readSnapshot(currentUser.id);
+        if (local) {
+          applySnapshot(local);
+          setStatus('● Offline · Menampilkan cache terakhir');
+        } else {
+          setStatus('● Offline · Belum ada data tersimpan di HP');
+        }
+        repaint(callback);
+      } catch (err) {
+        console.error('Gagal membaca cache lokal Daily Task:', err);
+        setStatus('● Offline · Cache tidak tersedia');
+        repaint(callback);
+      }
       return;
     }
 
+    // Online: fetch Supabase first. A dirty/stale IndexedDB snapshot must not
+    // block or replace the cloud record.
     try {
       const { data, error } = await supabaseClient
         .from('user_data')
@@ -248,21 +244,6 @@
         .maybeSingle();
 
       if (error) throw error;
-
-      if (local && local.dirty) {
-        const remoteStamp = data && data.updated_at ? data.updated_at : null;
-        const baseStamp = local.base_cloud_updated_at || null;
-        if (remoteStamp && baseStamp && remoteStamp !== baseStamp) {
-          setStatus('● Ada perubahan cloud · Data lokal dipertahankan');
-          return;
-        }
-        if (remoteStamp && !baseStamp) {
-          setStatus('● Ada data cloud · Perlu pemeriksaan');
-          return;
-        }
-        await syncLocalSnapshot();
-        return;
-      }
 
       if (data) {
         const snapshot = {
@@ -274,32 +255,47 @@
           base_cloud_updated_at: data.updated_at || null,
           dirty: false
         };
-        await writeSnapshot(snapshot);
+        // Cache is disposable: if writing it fails, still load the verified cloud data.
+        try { await writeSnapshot(snapshot); }
+        catch (cacheError) { console.warn('Cache lokal gagal diperbarui; data cloud tetap digunakan.', cacheError); }
         applySnapshot(snapshot);
-        setStatus('● Cloud Synced');
-        repaint(local ? null : callback);
+        setStatus('● Cloud Synced · Data cloud digunakan');
+        repaint(callback);
         return;
       }
 
-      if (!local) {
-        const snapshot = {
+      // No cloud row exists. Do not silently upload an old local snapshot.
+      const local = await readSnapshot(currentUser.id).catch(() => null);
+      if (local) {
+        applySnapshot(local);
+        setStatus('● Belum ada data cloud · Cache lokal ditampilkan');
+      } else {
+        const emptySnapshot = {
           user_id: String(currentUser.id),
           user_name: currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna',
           tasks: [],
           progress_data: {},
           local_updated_at: new Date().toISOString(),
           base_cloud_updated_at: null,
-          dirty: true
+          dirty: false
         };
-        await writeSnapshot(snapshot);
-        applySnapshot(snapshot);
-        repaint(callback);
-        await syncLocalSnapshot();
+        try { await writeSnapshot(emptySnapshot); } catch (_) {}
+        applySnapshot(emptySnapshot);
+        setStatus('● Belum ada data cloud');
       }
+      repaint(callback);
     } catch (err) {
-      console.error('Daily Task gagal mengambil cloud; cache lokal tetap digunakan:', err);
-      setStatus(local ? '● Data lokal · Cloud tidak terjangkau' : '● Offline · Belum ada cache');
-      if (!local) repaint(callback);
+      console.error('Daily Task gagal mengambil data cloud:', err);
+      // Network/API failure is not permission to overwrite cloud. Cache is display-only fallback.
+      let local = null;
+      try { local = await readSnapshot(currentUser.id); } catch (_) {}
+      if (local) {
+        applySnapshot(local);
+        setStatus('● Cloud gagal dimuat · Cache sementara ditampilkan');
+      } else {
+        setStatus('● Gagal memuat cloud · Coba lagi saat koneksi stabil');
+      }
+      repaint(callback);
     }
   };
 
