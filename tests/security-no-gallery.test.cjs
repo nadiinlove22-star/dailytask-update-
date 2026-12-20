@@ -24,8 +24,10 @@ assert.doesNotMatch(native.slice(native.indexOf("override fun onCreate"), native
 assert.match(native, /if \(!startupTasksQueued\)/);
 const pageFinished = native.slice(native.indexOf("override fun onPageFinished"), native.indexOf("override fun onResume"));
 assert.doesNotMatch(pageFinished, /syncBundledResources\\(\\)/, "resource sync stays disabled while startup crashes are isolated");
-assert.doesNotMatch(pageFinished, /checkForOtaUpdate\\(\\)/, "OTA download stays disabled during startup isolation");
-assert.match(pageFinished, /tugas latar berat ditahan/);
+assert.match(pageFinished, /postDelayed/);
+assert.match(pageFinished, /checkForOtaUpdate/);
+assert.match(pageFinished, /45_000L/, "OTA must wait until the first page has been stable for 45 seconds");
+assert.match(pageFinished, /OTA dijadwalkan setelah startup stabil/);
 assert.doesNotMatch(native.slice(native.indexOf("override fun onResume"), native.indexOf("override fun onPause")), /checkForOtaUpdate\(\)/, "OTA checks must not run on every resume");
 assert.match(native, /copyAssetTree\("", staging\)/);
 assert.match(native, /File\(appResourceDir, path\)/);
