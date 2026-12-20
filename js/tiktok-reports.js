@@ -53,7 +53,7 @@
   // TikTok Content ID memuat timestamp Snowflake. Ini memberi perkiraan waktu unggah tanpa API.
   const contentIdPublishDate = value => {
     const raw=String(value??'').trim();
-    if(!/^\\d{18,20}$/.test(raw)) return null;
+    if(!/^\d{18,20}$/.test(raw)) return null;
     try {
       const seconds=Number(BigInt(raw)>>32n);
       const date=new Date(seconds*1000);
