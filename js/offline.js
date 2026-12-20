@@ -67,9 +67,11 @@
   }
 
   function applySnapshot(snapshot) {
-    tasks = Array.isArray(snapshot.tasks) ? safeClone(snapshot.tasks, []) : [];
+    // IndexedDB already returns a structured clone. Avoid a second JSON clone:
+    // imported TikTok reports can be large and duplicate cloning spikes WebView RAM.
+    tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
     progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object'
-      ? safeClone(snapshot.progress_data, {}) : {};
+      ? snapshot.progress_data : {};
     userName = snapshot.user_name || (currentUser && currentUser.email
       ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
@@ -183,8 +185,10 @@
     const snapshot = {
       user_id: String(currentUser.id),
       user_name: userName || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-      tasks: safeClone(tasks, []),
-      progress_data: safeClone(progressData, {}),
+      // IndexedDB performs its own structured clone on put(). Do not JSON-clone
+      // the full report a second time before that write.
+      tasks,
+      progress_data: progressData,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
       // Local edits are never queued for blind upload. Supabase remains authoritative.
