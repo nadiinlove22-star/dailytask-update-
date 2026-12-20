@@ -223,7 +223,7 @@
     const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
     if(!reportSpecificDate && latestDate) reportSpecificDate=dateKey(latestDate);
     let from=null,to=null;
-    const anchor=latestDate||new Date();
+    const anchor=(reportPeriod==='specific'&&parseReportDate(reportSpecificDate))||latestDate||new Date();
     if(reportPeriod==='day'){from=new Date(anchor);to=new Date(anchor);}
     else if(reportPeriod==='week'){from=new Date(anchor);from.setDate(anchor.getDate()-((anchor.getDay()+6)%7));to=new Date(from);to.setDate(from.getDate()+6);}
     else if(reportPeriod==='month'){from=new Date(anchor.getFullYear(),anchor.getMonth(),1);to=new Date(anchor.getFullYear(),anchor.getMonth()+1,0);}
@@ -231,7 +231,7 @@
     const fromKey=dateKey(from),toKey=dateKey(to);
     let rows=datedRows.filter(r=>r._reportDate && dateKey(r._reportDate)>=fromKey && dateKey(r._reportDate)<=toKey);
     if(!validDates.length) rows=allRows;
-    const rangeLabel=reportPeriod==='day'?'Hari ini':reportPeriod==='week'?'Minggu ini':reportPeriod==='month'?'Bulan ini':new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+    const rangeLabel=reportPeriod==='day'?'Hari terbaru':reportPeriod==='week'?'Minggu terbaru':reportPeriod==='month'?'Bulan terbaru':new Date(reportSpecificDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
     const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const monthDays = new Date(anchor.getFullYear(), anchor.getMonth()+1, 0).getDate();
     const monthOffset = (monthStart.getDay()+6)%7;
