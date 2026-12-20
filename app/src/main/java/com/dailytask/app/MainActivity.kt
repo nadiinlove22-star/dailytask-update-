@@ -211,9 +211,20 @@ class MainActivity : Activity() {
 
                 return when {
                     uri.host == "cdn.tailwindcss.com" ->
-                        WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/tailwindcss.js"))
+                        runCatching {
+                            WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/tailwindcss.js"))
+                        }.onFailure {
+                            // A missing optional bundled copy must never crash the Activity.
+                            // Returning null lets WebView request the original CDN URL.
+                            android.util.Log.w("DailyTaskAssets", "Bundled Tailwind asset tidak tersedia; memakai CDN.", it)
+                        }.getOrNull()
                     uri.host == "cdn.jsdelivr.net" && uri.path == "/npm/@supabase/supabase-js@2.120.1" ->
-                        WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/supabase.js"))
+                        runCatching {
+                            WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/supabase.js"))
+                        }.onFailure {
+                            // Keep the WebView alive and fall back to the original CDN request.
+                            android.util.Log.w("DailyTaskAssets", "Bundled Supabase asset tidak tersedia; memakai CDN.", it)
+                        }.getOrNull()
                     else -> null
                 }
             }
