@@ -49,7 +49,6 @@ class MainActivity : Activity() {
     private val appStorageRoot by lazy { File(filesDir, "daily-task") }
     private val appCacheDir by lazy { File(appStorageRoot, "cache") }
     private val appBackupDir by lazy { File(appStorageRoot, "backup") }
-    private val appGalleryDir by lazy { File(appStorageRoot, "gallery") }
     private val otaRoot by lazy { File(filesDir, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
     private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
@@ -105,7 +104,7 @@ class MainActivity : Activity() {
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webView, true)
+            setAcceptThirdPartyCookies(webView, false)
         }
 
         webView.settings.apply {
@@ -113,7 +112,7 @@ class MainActivity : Activity() {
             domStorageEnabled = true
             databaseEnabled = true
             loadsImagesAutomatically = true
-            javaScriptCanOpenWindowsAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setSupportZoom(false)
             builtInZoomControls = false
@@ -122,6 +121,11 @@ class MainActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                safeBrowsingEnabled = true
+            }
         }
 
         webView.addJavascriptInterface(ReportDownloadBridge(), "DailyTaskNative")
@@ -195,7 +199,7 @@ class MainActivity : Activity() {
                 return when {
                     uri.host == "cdn.tailwindcss.com" ->
                         WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/tailwindcss.js"))
-                    uri.host == "cdn.jsdelivr.net" && uri.path?.startsWith("/npm/@supabase/supabase-js@2") == true ->
+                    uri.host == "cdn.jsdelivr.net" && uri.path == "/npm/@supabase/supabase-js@2.120.1" ->
                         WebResourceResponse("application/javascript", "UTF-8", assets.open("vendor/supabase.js"))
                     else -> null
                 }
@@ -203,15 +207,16 @@ class MainActivity : Activity() {
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
-                if (uri.host == ASSET_HOST) return false
-                return when (uri.scheme) {
-                    "https", "http" -> false
-                    else -> {
-                        try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
-                        catch (_: Exception) { }
-                        true
-                    }
+                if (uri.host == ASSET_HOST && uri.scheme == "https") return false
+                // Never render arbitrary websites inside the privileged WebView:
+                // the native JavaScript bridge must only be reachable by our app shell.
+                if (uri.scheme == "https") {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
+                    return true
                 }
+                if (uri.scheme == "http") return true
+                try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) { }
+                return true
             }
 
             override fun onReceivedError(
@@ -267,7 +272,7 @@ class MainActivity : Activity() {
      */
     private fun initializeAppStorage() {
         val legacyOtaBackup = File(otaRoot, "previous")
-        listOf(appStorageRoot, appCacheDir, appBackupDir, appGalleryDir, otaRoot).forEach { directory ->
+        listOf(appStorageRoot, appCacheDir, appBackupDir, otaRoot).forEach { directory ->
             if (!directory.exists() && !directory.mkdirs()) {
                 throw IllegalStateException("Tidak bisa membuat direktori privat Daily Task: ${directory.name}")
             }
@@ -281,17 +286,9 @@ class MainActivity : Activity() {
                 android.util.Log.w("DailyTaskStorage", "Cadangan OTA lama belum dapat dipindahkan; tetap dipertahankan.")
             }
         }
-        // Keep gallery media out of Android's general photo index.
-        val noMedia = File(appGalleryDir, ".nomedia")
-        if (!noMedia.exists()) {
-            try { noMedia.createNewFile() }
-            catch (error: Exception) {
-                android.util.Log.w("DailyTaskStorage", "Tidak bisa membuat penanda .nomedia.", error)
-            }
-        }
         android.util.Log.i(
             "DailyTaskStorage",
-            "Penyimpanan privat siap: cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}, gallery=${appGalleryDir.exists()}"
+            "Penyimpanan privat siap: cache=${appCacheDir.exists()}, backup=${appBackupDir.exists()}"
         )
     }
 
