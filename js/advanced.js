@@ -1979,8 +1979,21 @@
         const sourceValues=availableCaptions;
         const variationIndex=sourceValues.indexOf(selectedCaption);
         const log=affiliateCaptionCopyLog();
-        log.push({noteId:String(note.id),productName:String(note.name||''),platform,caption:selectedCaption,variationIndex,dateKey,copiedAt:copiedAt.toISOString()});
+        const copiedAtIso=copiedAt.toISOString();
+        log.push({noteId:String(note.id),productName:String(note.name||''),platform,caption:selectedCaption,variationIndex,dateKey,copiedAt:copiedAtIso});
         if(log.length>3000) log.splice(0,log.length-3000);
+        // Uploads are normally marked in Jadwal before the caption is copied.
+        // Attach this exact random variant to the newest pending slot for the same product and day.
+        const pendingUpload=affiliateUploadCaptionLog()
+          .filter(x=>String(x.noteId)===String(note.id)&&x.dateKey===dateKey&&x.captureStatus!=='caption_captured')
+          .sort((a,b)=>String(b.uploadedAt||'').localeCompare(String(a.uploadedAt||'')))[0];
+        if(pendingUpload){
+          pendingUpload.platform=platform;
+          pendingUpload.caption=selectedCaption;
+          pendingUpload.variationIndex=variationIndex;
+          pendingUpload.copiedAt=copiedAtIso;
+          pendingUpload.captureStatus='caption_captured';
+        }
         if(typeof saveData==='function') await saveData();
       }
       // Only a successful Shopee copy moves the note to the bottom.
