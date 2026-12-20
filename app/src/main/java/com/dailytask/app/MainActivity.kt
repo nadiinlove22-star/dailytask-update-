@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var appStorageRoot: File
     private lateinit var appCacheDir: File
     private lateinit var appBackupDir: File
+    private lateinit var appResourceDir: File
     private val otaRoot by lazy { File(appStorageRoot, "web-ota") }
     private val activeWebDir by lazy { File(otaRoot, "active") }
     private val backupWebDir by lazy { File(appBackupDir, "ota-previous") }
@@ -69,6 +70,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         initializeAppStorage()
+        // Copy bundled static UI assets off the main thread. The APK asset
+        // loader remains an immediate fallback while this local cache is prepared.
+        updateExecutor.execute { syncBundledResources() }
 
         val apkAssets = WebViewAssetLoader.AssetsPathHandler(this)
         assetLoader = WebViewAssetLoader.Builder()
@@ -286,7 +290,12 @@ class MainActivity : Activity() {
                 val cache = File(candidate, "cache")
                 val backup = File(candidate, "backup")
                 val candidateOtaRoot = File(candidate, "web-ota")
-                listOf(candidate, cache, backup, candidateOtaRoot).forEach { directory ->
+                val candidateResources = File(candidate, "resources")
+                listOf(
+                    candidate, cache, backup, candidateOtaRoot, candidateResources,
+                    File(candidateResources, "layout"), File(candidateResources, "themes"),
+                    File(candidateResources, "icons"), File(candidateResources, "fonts")
+                ).forEach { directory ->
                     if (!directory.exists() && !directory.mkdirs()) {
                         throw IllegalStateException("Tidak bisa membuat direktori: ${directory.absolutePath}")
                     }
@@ -309,6 +318,7 @@ class MainActivity : Activity() {
         appStorageRoot = root
         appCacheDir = File(root, "cache")
         appBackupDir = File(root, "backup")
+        appResourceDir = File(root, "resources")
 
         // Migrate existing OTA data from the previous internal layout. Copy
         // individual directories into the already-created destination root, then
@@ -342,13 +352,80 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun syncBundledResources() {
+        val version = BuildConfig.VERSION_NAME
+        val marker = File(appResourceDir, ".bundle-version")
+        if (marker.isFile && runCatching { marker.readText() }.getOrNull() == version) return
+
+        val staging = File(appStorageRoot, "resources-staging")
+        val previous = File(appStorageRoot, "resources-previous")
+        try {
+            staging.deleteRecursively()
+            staging.mkdirs()
+            copyAssetTree("", staging)
+            listOf("layout", "themes", "icons", "fonts").forEach {
+                File(staging, it).mkdirs()
+            }
+            File(staging, ".bundle-version").writeText(version)
+
+            previous.deleteRecursively()
+            if (appResourceDir.exists() && !appResourceDir.renameTo(previous)) {
+                throw IllegalStateException("Tidak bisa menyiapkan resource cache lama.")
+            }
+            if (!staging.renameTo(appResourceDir)) {
+                if (previous.exists()) previous.renameTo(appResourceDir)
+                throw IllegalStateException("Tidak bisa mengaktifkan resource cache baru.")
+            }
+            previous.deleteRecursively()
+            android.util.Log.i(
+                "DailyTaskStorage",
+                "Resource UI tersimpan: ${appResourceDir.absolutePath}, version=$version"
+            )
+        } catch (error: Exception) {
+            android.util.Log.w(
+                "DailyTaskStorage",
+                "Resource cache tidak diperbarui; aset bawaan APK tetap digunakan.",
+                error
+            )
+            staging.deleteRecursively()
+            if (!appResourceDir.exists() && previous.exists()) previous.renameTo(appResourceDir)
+        }
+    }
+
+    private fun copyAssetTree(assetPath: String, destination: File) {
+        val entries = assets.list(assetPath) ?: emptyArray()
+        if (entries.isNotEmpty()) {
+            if (!destination.exists() && !destination.mkdirs()) {
+                throw IllegalStateException("Tidak bisa membuat folder resource: ${destination.absolutePath}")
+            }
+            entries.forEach { name ->
+                val childPath = if (assetPath.isEmpty()) name else "$assetPath/$name"
+                copyAssetTree(childPath, File(destination, name))
+            }
+            return
+        }
+
+        val parent = destination.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw IllegalStateException("Tidak bisa membuat folder: ${parent.absolutePath}")
+        }
+        assets.open(assetPath).use { input ->
+            FileOutputStream(destination).use { output -> input.copyTo(output) }
+        }
+    }
+
     private fun serveAppAsset(path: String, apkAssets: WebViewAssetLoader.AssetsPathHandler): WebResourceResponse? {
         if (!path.startsWith("www/") || path.contains("..") || path.startsWith("/")) {
             return apkAssets.handle(path)
         }
         val relative = path.removePrefix("www/")
-        val file = File(activeWebDir, relative)
-        if (!file.isFile) return apkAssets.handle(path)
+        val otaFile = File(activeWebDir, relative)
+        val cachedFile = File(appResourceDir, path)
+        val file = when {
+            otaFile.isFile -> otaFile
+            cachedFile.isFile -> cachedFile
+            else -> return apkAssets.handle(path)
+        }
         val mime = when (file.extension.lowercase()) {
             "html" -> "text/html"
             "js" -> "application/javascript"
