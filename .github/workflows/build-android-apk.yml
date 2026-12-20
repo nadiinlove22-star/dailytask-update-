@@ -16,6 +16,7 @@ on:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
+      - "tests/**"
       - ".github/workflows/build-android-apk.yml"
 
 permissions:
