@@ -242,12 +242,12 @@ class MainActivity : Activity() {
                 super.onPageFinished(view, url)
                 webView.visibility = View.VISIBLE
                 offlineView.visibility = View.GONE
-                // Start optional cache/OTA work only after the first page renders.
+                // Stabilitas startup: jangan jalankan penyalinan seluruh resource
+                // atau unduhan/pemasangan OTA di belakang WebView pada perangkat RAM rendah.
+                // Pembaruan web ditahan sementara sampai jalur crash startup terisolasi.
                 if (!startupTasksQueued) {
                     startupTasksQueued = true
-                    updateExecutor.execute { runCatching { syncBundledResources() }
-                        .onFailure { error -> android.util.Log.w("DailyTaskStorage", "Cache resource dilewati.", error) } }
-                    mainHandler.postDelayed({ checkForOtaUpdate() }, 12000L)
+                    android.util.Log.i("DailyTaskStartup", "Halaman pertama tampil; tugas latar berat ditahan.")
                 }
                 pendingUpdateVersion?.let { version ->
                     updatePrefs.edit().putString("active_version", version).remove("failed_version").apply()
