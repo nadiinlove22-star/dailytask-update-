@@ -226,8 +226,9 @@
   let reportYear=null;
   let reportShowPerformance = false;
   let reportAiBusy = false;
-  // Normalisasi tanggal laporan cukup sekali selama array data impor tidak berubah.
-  let datedRowsCache = { rows: null, value: null };
+  // Cache tanggal divalidasi dari isi kolom tanggal, bukan hanya identitas array.
+  // Ini mencegah laporan tahunan memakai tanggal lama bila baris diperbarui in-place.
+  let datedRowsCache = { fingerprint: null, value: null };
   let lastRenderedReportState = null;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
@@ -292,8 +293,10 @@
     const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
     const uploadLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
-    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
+    const dateFingerprint=JSON.stringify(allRows.map(r=>r.orderDate??''));
+    const renderState={rows:allRows,dateFingerprint,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
     if(lastRenderedReportState && lastRenderedReportState.rows===renderState.rows &&
+      lastRenderedReportState.dateFingerprint===renderState.dateFingerprint &&
       lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
       lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
       lastRenderedReportState.year===renderState.year && lastRenderedReportState.performance===renderState.performance &&
@@ -312,7 +315,7 @@
       matchedProductCache.set(name,matched);
       return matched;
     };
-    const datedRows=datedRowsCache.rows===allRows?datedRowsCache.value:(datedRowsCache={rows:allRows,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
+    const datedRows=datedRowsCache.fingerprint===dateFingerprint?datedRowsCache.value:(datedRowsCache={fingerprint:dateFingerprint,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
     const validDates=datedRows.filter(r=>r._reportDate);
     // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
     const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
