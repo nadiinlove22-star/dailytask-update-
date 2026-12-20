@@ -44,8 +44,9 @@ class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val updateExecutor = Executors.newSingleThreadExecutor()
     private val updatePrefs by lazy { getSharedPreferences("daily_task_ota", MODE_PRIVATE) }
-    // App-owned storage stays inside Android/data/<package>/files and needs no
-    // broad storage permission. User data remains in IndexedDB/Supabase.
+    // App-owned storage is created under Android/data/<package>/files/daily-task
+    // when available, with an internal-private fallback and no broad permission.
+    // User records remain in IndexedDB/Supabase.
     private lateinit var appStorageRoot: File
     private lateinit var appCacheDir: File
     private lateinit var appBackupDir: File
