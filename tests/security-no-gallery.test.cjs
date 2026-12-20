@@ -45,4 +45,14 @@ assert.match(native, /javaScriptCanOpenWindowsAutomatically = false/);
 assert.match(native, /safeBrowsingEnabled = true/);
 assert.match(native, /uri\.host == ASSET_HOST && uri\.scheme == "https"/);
 assert.match(native, /if \(uri\.scheme == "http"\) return true/);
+// Startup must not depend on optional functions that are absent from the shipped scripts.
+const advanced = read('js/advanced.js');
+assert.match(advanced, /function runInitStep\\(label, callback\\)/);
+assert.doesNotMatch(advanced, /\\bensureAiAssistant\\s*\\(/, 'removed AI bootstrap must not abort startup');
+assert.doesNotMatch(advanced, /\\bensureReminderSettings\\s*\\(/, 'removed reminder bootstrap must not abort startup');
+assert.doesNotMatch(advanced, /\\bcheckReminders\\s*\\(/, 'missing reminder global must never be called directly');
+assert.match(advanced, /typeof window\\.checkReminders === 'function'/);
+assert.match(advanced, /runInitStep\\('tab analisa'/);
+assert.match(advanced, /runInitStep\\('tab jadwal'/);
+
 console.log('Security and no-gallery regression checks passed.');
