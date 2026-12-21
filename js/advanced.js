@@ -1377,22 +1377,23 @@
       const isPending=!isReturn&&!isCancel&&!isPaid&&/pending|process|processing|menunggu|belum bayar/.test(status);
       const key=order||rowKey;
       x.allOrders.add(key);
-      if(isPaid){x.paid.add(key);x.units+=Math.max(0,Number(row.quantity)||0);}
+      if(isPaid)x.paid.add(key);
       else if(isCancel)x.cancelled.add(key);
       else if(isReturn)x.returned.add(key);
       else if(isPending)x.pending.add(key);
+      x.units+=Math.max(0,Number(row.quantity)||0);
       const orderDate=String(row.orderDate||'').slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(orderDate)&&orderDate>x.lastOrderDate)x.lastOrderDate=orderDate;
       const today=new Date(todayKey()+'T12:00:00');
       const orderDay=/^\d{4}-\d{2}-\d{2}$/.test(orderDate)?new Date(orderDate+'T12:00:00'):null;
       const age=orderDay?Math.floor((today-orderDay)/86400000):9999;
-      if(isPaid&&age>=0&&age<=6)x.recent7++;
-      if(isPaid&&age>=7&&age<=13)x.prior7++;
-      if(isPaid&&age>=0&&age<=29)x.recent30++;
+      if(age>=0&&age<=6)x.recent7++;
+      if(age>=7&&age<=13)x.prior7++;
+      if(age>=0&&age<=29)x.recent30++;
       const gmv=Number(row.gmv); if(Number.isFinite(gmv))x.gmv+=gmv;
       const commission=Number(row.finalEarnings||row.actualCommission||row.estimatedCommission);
       if(Number.isFinite(commission)&&commission>0){x.commission+=commission;x.commissionKnown=true;}
-      if(isPaid&&content){const v=x.videoIds.get(content)||{orders:new Set(),units:0};if(order)v.orders.add(order);v.units+=Math.max(0,Number(row.quantity)||0);x.videoIds.set(content,v);}
+      if(content){const v=x.videoIds.get(content)||{orders:new Set(),units:0};if(order)v.orders.add(order);v.units+=Math.max(0,Number(row.quantity)||0);x.videoIds.set(content,v);}
     }
     if(unmatched.size)audit.push(unmatched.size+' nama produk laporan belum cocok ke Catatan ('+[...unmatched].slice(0,4).join(', ')+(unmatched.size>4?', …':'')+').');
     const done=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds(), assignments=affiliateGridProductNoteMap();
@@ -1409,24 +1410,23 @@
       const x=stats.get(String(note.id));
       const history=(uploads.get(String(note.id))||[]).sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
       const uploadCount=history.length,last=history[history.length-1]||null,age=last?daysSince(last.date):null;
-      const totalOrders=x.allOrders.size,orders=x.paid.size,cancelled=x.cancelled.size,returned=x.returned.size,interest=orders+cancelled+returned;
-      const successPoints=Math.min(35,orders*7);
+      const totalOrders=x.allOrders.size,orders=x.paid.size,cancelled=x.cancelled.size,returned=x.returned.size,interest=totalOrders;
+      const successPoints=Math.min(35,totalOrders*7);
       const interestPoints=Math.min(25,interest*4);
       const recencyPoints=age===null?6:age<=2?20:age<=7?16:age<=14?12:age<=30?8:4;
       const efficiencyPoints=x.commissionKnown?Math.min(20,10+Math.log10(Math.max(1,x.commission))*2):10;
       const raw=Math.min(100,successPoints+interestPoints+recencyPoints+efficiencyPoints);
-      const multiplier=(uploadCount<=2&&(orders>=1||cancelled+returned>=1))?.88:(uploadCount>=3&&uploadCount<=5||orders>=2&&orders<=4)?.95:1;
-      const riskRate=interest?(cancelled+returned)/interest:0;
-      const penalty=riskRate>=.75?20:riskRate>=.5?15:riskRate>=.3?10:riskRate>=.15?5:0;
-      const finalScore=Math.max(0,Math.round((raw*multiplier-penalty)*100)/100);
+      const multiplier=(uploadCount<=2&&totalOrders>=1)?.88:(uploadCount>=3&&uploadCount<=5||totalOrders>=2&&totalOrders<=4)?.95:1;
+      const penalty=0;
+      const finalScore=Math.max(0,Math.round(raw*multiplier*100)/100);
       const growth=x.recent7-x.prior7;
-      const confidence=uploadCount>=6&&orders>=3?'high':uploadCount>=3&&orders>=1?'moderate':'low';
+      const confidence=uploadCount>=6&&totalOrders>=3?'high':uploadCount>=3&&totalOrders>=1?'moderate':'low';
       return {id:String(note.id),note,totalOrders,orders,units:x.units,cancelled,returned,pending:x.pending.size,interest,
         uploadCount,lastUpload:last?last.date+' '+last.time:'',daysSinceLastUpload:age,
         rawScore:Math.round(raw*100)/100,multiplier,returnPenalty:penalty,finalScore,
         commission:x.commissionKnown?x.commission:null,gmv:x.gmv,commissionKnown:x.commissionKnown,
         recent7:x.recent7,prior7:x.prior7,recent30:x.recent30,growth,
-        videoIds:[...x.videoIds.entries()].map(([id,v])=>({id,orders:v.orders.size,units:v.units})).sort((a,b)=>b.orders-a.orders),
+        videoIds:[...x.videoIds.entries()].map(([id,v])=>({id,orders:v.orders.size,units:v.units})).sort((a,b)=>b.interest-a.interest),
         confidence,reason:'',role:'',overrideUsed:false,overrideReason:''};
     });
     const sort=(a,b)=>b.finalScore-a.finalScore||b.orders-a.orders||b.multiplier-a.multiplier||(b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1);
@@ -1443,18 +1443,18 @@
       item.role=role;item.overrideUsed=!pool.length;item.overrideReason=pool.length?'':fallbackReason;
       used.add(item.id);selected.push(item);
     };
-    pick('Winner',x=>x.orders>=2&&x.uploadCount>=3&&x.cancelled+x.returned<=Math.max(1,x.orders*.5),'Tidak ada produk yang memenuhi syarat Winner; dipilih kandidat dengan skor tertinggi.');
-    pick('Rising',x=>x.growth>0||x.recent7>0&&x.orders>0,'Sinyal kenaikan 7 hari belum cukup; dipilih kandidat terkuat yang belum terpakai.');
-    pick('Revival',x=>x.orders>=1&&x.daysSinceLastUpload!==null&&x.daysSinceLastUpload>=7,'Belum ada produk terbukti yang cukup lama tidak diunggah; dipilih produk dengan jeda upload terpanjang.');
-    pick('Fresh Test',x=>x.uploadCount<=2&&x.orders===0&&x.interest===0,'Kandidat minim riwayat dipilih sebagai eksperimen; bukan klaim produk potensial.');
+    pick('Winner',x=>x.interest>=2&&x.uploadCount>=3,'Tidak ada produk yang memenuhi syarat Winner; dipilih kandidat dengan skor tertinggi.');
+    pick('Rising',x=>x.growth>0||x.recent7>0,'Sinyal kenaikan 7 hari belum cukup; dipilih kandidat terkuat yang belum terpakai.');
+    pick('Revival',x=>x.interest>=1&&x.daysSinceLastUpload!==null&&x.daysSinceLastUpload>=7,'Belum ada produk terbukti yang cukup lama tidak diunggah; dipilih produk dengan jeda upload terpanjang.');
+    pick('Fresh Test',x=>x.uploadCount<=2&&x.interest===0,'Kandidat minim riwayat dipilih sebagai eksperimen; bukan klaim produk potensial.');
     pick('Early Signal Retest',x=>x.uploadCount<=2&&x.interest>=1,'Belum ada kandidat early-signal ideal; dipilih kandidat dengan minat checkout tertinggi.');
     if(selected.length<5)for(const item of candidates.filter(x=>!used.has(x.id)).sort(sort).slice(0,5-selected.length)){item.role='Cadangan';item.overrideUsed=true;item.overrideReason='Jumlah kandidat sesuai peran tidak cukup; dipilih berdasarkan skor keseluruhan.';selected.push(item);}
     selected.forEach(x=>{
-      x.reason=x.role==='Winner'?'Penjualan berulang dengan riwayat upload memadai.':
-        x.role==='Rising'?(x.growth>0?'Pesanan 7 hari naik dibanding 7 hari sebelumnya.':'Ada pesanan pada periode terbaru.'):
-        x.role==='Revival'?'Produk pernah terjual dan jeda upload relatif panjang.':
+      x.reason=x.role==='Winner'?'Riwayat pesanan berulang dengan riwayat upload memadai.':
+        x.role==='Rising'?(x.growth>0?'Aktivitas pesanan 7 hari naik dibanding 7 hari sebelumnya.':'Ada pesanan pada periode terbaru.'):
+        x.role==='Revival'?'Produk memiliki riwayat pesanan dan jeda upload relatif panjang.':
         x.role==='Fresh Test'?'Riwayat upload/penjualan masih minim; layak diuji terbatas.':
-        x.role==='Early Signal Retest'?'Ada sinyal pesanan/batal/retur dengan sampel upload kecil.':
+        x.role==='Early Signal Retest'?'Ada riwayat pesanan dengan sampel upload kecil.':
         'Kandidat cadangan berdasarkan skor.';
     });
     if(!rows.length)audit.push('Laporan penjualan belum diimpor atau kosong; skor penjualan tidak tersedia.');
@@ -1556,7 +1556,11 @@
       const role=document.createElement('span');role.className='shrink-0 rounded bg-emerald-900/50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300';role.textContent=roleLabels[item.role]||item.role;
       top.append(name,role);info.appendChild(top);
       const stats=document.createElement('div');stats.className='mt-0.5 text-[9px] text-slate-400';
-      const parts=[item.totalOrders+' pesanan · '+item.orders+' selesai',item.units+' unit',item.uploadCount+' upload'];
+      const parts=[item.totalOrders+' pesanan',item.units+' unit',item.uploadCount+' upload'];
+      if(item.orders)parts.push(item.orders+' selesai');
+      if(item.cancelled)parts.push(item.cancelled+' batal');
+      if(item.returned)parts.push(item.returned+' retur');
+      if(item.pending)parts.push(item.pending+' diproses');
       if(item.cancelled)parts.push('batal '+item.cancelled);
       if(item.returned)parts.push('retur '+item.returned);
       stats.textContent=parts.join(' · ');info.appendChild(stats);
