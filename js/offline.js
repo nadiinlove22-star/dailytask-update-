@@ -209,6 +209,30 @@
     return syncPromise;
   }
 
+  // Explicit, safe cloud refresh for recommendation analysis.
+  window.refreshDailyTaskCloudData = async function refreshDailyTaskCloudData() {
+    if (!currentUser || !supabaseClient) throw new Error('Akun belum terhubung.');
+    if (!navigator.onLine) throw new Error('Sedang offline. Data cache tetap digunakan.');
+    const userId = String(currentUser.id);
+    const local = await readSnapshot(userId);
+    if (local && local.dirty) {
+      const synced = await syncLocalSnapshot();
+      const latest = await readSnapshot(userId);
+      if (!synced && latest && latest.dirty) throw new Error('Perubahan lokal belum berhasil disinkronkan.');
+    }
+    if (!currentUser || String(currentUser.id) !== userId) throw new Error('Akun berubah saat refresh.');
+    const remote = await fetchCloudRow();
+    if (!remote) throw new Error('Data cloud akun tidak ditemukan. Cache tidak dihapus.');
+    const latestLocal = await readSnapshot(userId);
+    if (latestLocal?.dirty) throw new Error('Ada perubahan lokal yang belum tersinkron.');
+    const remoteStamp = remote.updated_at || null;
+    const baseStamp = latestLocal?.base_cloud_updated_at || activeBaseCloudUpdatedAt || null;
+    const updated = !latestLocal || remoteStamp !== baseStamp;
+    if (updated) await acceptCloudRow(remote);
+    else setStatus('● Cloud Synced · Data terbaru');
+    return { updated, updatedAt: remoteStamp };
+  };
+
   // Local-first save: IndexedDB commit is the success boundary. Cloud upload is
   // deliberately detached so the UI never waits for a large report to upload.
   window.saveData = async function saveDataLocalFirst() {
