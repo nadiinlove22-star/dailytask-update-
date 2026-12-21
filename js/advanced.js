@@ -1322,6 +1322,120 @@
     });
   }
 
+
+  // Local, deterministic product recommendations from imported report + completed upload history.
+  function affiliateRecommendationData() {
+    const report=progressData?.__tiktokAffiliateReportV1;
+    const notes=getNotes().filter(n=>n&&n.id&&String(n.name||'').trim());
+    if(!report||!Array.isArray(report.rows)||!report.rows.length||!notes.length) return [];
+    const mapping=progressData.__tiktokReportAiMatches?.mapping||{};
+    const normalize=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+    const byId=new Map(notes.map(n=>[String(n.id),n]));
+    const byName=new Map(notes.map(n=>[normalize(n.name),n]));
+    const stats=new Map();
+    for(const row of report.rows){
+      const product=String(row.product||'').trim();
+      const note=byId.get(String(mapping[product]||''))||byName.get(normalize(product));
+      if(!note) continue;
+      const id=String(note.id);
+      if(!stats.has(id)) stats.set(id,{note,paidOrders:new Set(),paidUnits:0,cancelOrders:new Set(),rows:0,gmv:0,commission:0});
+      const x=stats.get(id); x.rows++;
+      const status=String(row.status||'').toLowerCase();
+      const canceled=/cancel|canceled|cancelled|batal|refund|returned|dikembalikan/.test(status);
+      const paid=/paid|settled|complete|completed|dibayar|selesai|berhasil/.test(status)&&!canceled;
+      const order=String(row.orderId||'').trim();
+      if(paid){if(order)x.paidOrders.add(order);x.paidUnits+=Number(row.quantity)||0;}
+      if(canceled&&order)x.cancelOrders.add(order);
+      x.gmv+=Number(row.gmv)||0;
+      x.commission+=Number(row.finalEarnings||row.actualCommission||row.estimatedCommission)||0;
+    }
+    const done=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds();
+    const uploads=new Map();
+    Object.keys(done).forEach(key=>{
+      if(done[key]!==true)return;
+      const match=key.match(/^(\\d{4}-\\d{2}-\\d{2})_(\\d{2}:\\d{2})$/); if(!match)return;
+      const id=String(noteIds[key]||'');
+      const code=products[key]||'';
+      const resolved=id||String(affiliateGridProductNoteMap()[match[1]+'_'+code]||'');
+      if(!resolved||!byId.has(resolved))return;
+      const arr=uploads.get(resolved)||[];arr.push(match[1]);uploads.set(resolved,arr);
+    });
+    const today=new Date();today.setHours(12,0,0,0);
+    const daysAgo=value=>{if(!value)return 999;const d=new Date(value+'T12:00:00');return Number.isNaN(d.getTime())?999:Math.max(0,Math.floor((today-d)/86400000));};
+    return [...stats.entries()].map(([id,x])=>{
+      const dates=(uploads.get(id)||[]).sort();
+      const uploadCount=dates.length, lastUpload=dates[dates.length-1]||'';
+      const age=daysAgo(lastUpload);
+      const orders=x.paidOrders.size, units=x.paidUnits, canceled=x.cancelOrders.size;
+      const perUpload=orders/Math.max(1,uploadCount);
+      let score=Math.min(30,orders*7+units*2)+Math.min(20,perUpload*12)+Math.min(20,age/2)+
+        (orders>0&&uploadCount<=3?12:0)+(canceled>0?Math.min(5,canceled):0)+Math.min(10,Math.log10(Math.max(1,x.gmv))*1.5);
+      if(uploadCount===0)score-=8;
+      if(uploadCount>8&&orders===0)score-=18;
+      const reason=orders>0?(age>=10?'Pernah terjual · lama tidak diposting':uploadCount<=3?'Ada penjualan · masih sedikit diuji':'Sudah menghasilkan penjualan'):canceled>0?'Ada pesanan batal · perlu diuji ulang':uploadCount===0?'Belum ada riwayat upload':'Belum terbukti menghasilkan penjualan';
+      return {id,note:x.note,score,orders,units,canceled,uploadCount,lastUpload,age,reason,gmv:x.gmv,commission:x.commission};
+    }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.orders-a.orders||b.age-a.age).slice(0,5);
+  }
+  async function scheduleAffiliateRecommendation(noteId) {
+    const note=getNotes().find(n=>String(n.id)===String(noteId));
+    if(!note){say('Produk tidak ditemukan di Catatan.','text-rose-400');return;}
+    configureAffiliateSchedule();
+    const now=new Date();now.setHours(0,0,0,0);
+    const done=affiliateGridDoneData(), mapping=affiliateGridProductNoteMap();
+    for(let dayOffset=0;dayOffset<2;dayOffset++){
+      const date=new Date(now);date.setDate(now.getDate()+dayOffset);
+      const dateKey=affiliateGridDateKey(date), times=affiliateGridTimesForDate(dateKey);
+      const sequence=affiliateGridSequenceForDate(dateKey,Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000)));
+      const minTime=dayOffset===0?String(new Date().getHours()).padStart(2,'0')+':'+String(new Date().getMinutes()).padStart(2,'0'):'00:00';
+      const usedCodes=new Set(Object.keys(mapping).filter(k=>k.startsWith(dateKey+'_')&&mapping[k]&&String(mapping[k])!==String(noteId)).map(k=>k.slice(dateKey.length+1)));
+      const availableCodes=[...new Set(sequence)].filter(code=>!usedCodes.has(code));
+      for(const code of availableCodes){
+        const slotIndex=sequence.findIndex((c,i)=>c===code&&times[i]>=minTime&&done[dateKey+'_'+times[i]]!==true);
+        if(slotIndex<0)continue;
+        mapping[dateKey+'_'+code]=String(noteId);
+        const saved=typeof saveData==='function'?await saveData():false;
+        if(saved!==true){delete mapping[dateKey+'_'+code];say('Gagal menyimpan jadwal. Coba lagi.','text-rose-400');return;}
+        window.__affiliateGridSelected={dateKey,productCode:code,itemKey:dateKey+'_'+times[slotIndex]};
+        renderAffiliateSchedule();
+        showAffiliateProductTimes(dateKey,code);
+        showAffiliateProductAssignment(dateKey,code);
+        say('Produk dijadwalkan: '+note.name+' · '+date.toLocaleDateString('id-ID')+' '+times[slotIndex],'text-emerald-400');
+        return;
+      }
+    }
+    say('Tidak ada slot kosong yang cocok hari ini atau besok.','text-amber-400');
+  }
+  function renderAffiliateRecommendations(section) {
+    let panel=$('affiliate-ai-recommendations');
+    if(!panel){panel=document.createElement('section');panel.id='affiliate-ai-recommendations';panel.className='mt-3 rounded-xl border border-slate-700 bg-slate-900/80 p-3';}
+    const detail=$('affiliate-product-detail');
+    if(detail&&detail.parentElement===section) detail.after(panel); else section.appendChild(panel);
+    const items=affiliateRecommendationData();
+    panel.innerHTML='';
+    const header=document.createElement('div');header.className='mb-2 flex items-center justify-between gap-2';
+    const heading=document.createElement('strong');heading.className='text-sm text-white';heading.textContent='5 Rekomendasi Produk';
+    const tag=document.createElement('span');tag.className='rounded-full bg-emerald-900/70 px-2 py-1 text-[10px] font-semibold text-emerald-200';tag.textContent='Dari Laporan + Jadwal';
+    header.append(heading,tag);panel.appendChild(header);
+    if(!items.length){
+      const empty=document.createElement('p');empty.className='text-xs leading-relaxed text-slate-400';
+      empty.textContent='Impor Laporan dan hubungkan nama produk dengan Catatan untuk melihat rekomendasi.';
+      panel.appendChild(empty);return;
+    }
+    items.forEach((item,index)=>{
+      const row=document.createElement('div');row.className='flex items-center gap-2 border-t border-slate-800 py-2';
+      const number=document.createElement('span');number.className='w-4 shrink-0 text-xs font-bold text-slate-500';number.textContent=String(index+1);
+      const info=document.createElement('div');info.className='min-w-0 flex-1';
+      const name=document.createElement('div');name.className='truncate text-xs font-bold text-white';name.textContent=item.note.name;
+      const reason=document.createElement('div');reason.className='mt-0.5 text-[10px] text-emerald-300';reason.textContent=item.reason;
+      const meta=document.createElement('div');meta.className='mt-0.5 text-[10px] text-slate-400';
+      meta.textContent=item.orders+' selesai · '+item.units+' unit · '+(item.lastUpload?'Upload '+item.age+' hari lalu':'Belum ada upload tercatat');
+      info.append(name,reason,meta);
+      const button=document.createElement('button');button.type='button';button.className='shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white';button.textContent='Jadwalkan';
+      button.addEventListener('click',()=>scheduleAffiliateRecommendation(item.id));
+      row.append(number,info,button);panel.appendChild(row);
+    });
+  }
+
   function renderAffiliateSchedule() {
     if(!document.getElementById('affiliate-grid-hide-scrollbar')) {
       const style=document.createElement('style');
@@ -1334,6 +1448,7 @@
     configureAffiliateSchedule();
     ensureAffiliateScheduleSettingsUI();
     const section=$('affiliate-grid-range').closest('section');
+    renderAffiliateRecommendations(section);
     $('affiliate-grid-range').textContent='Riwayat & jadwal 30 hari';
     // Replace the dense timetable with a compact lifetime counter and a navigable monthly calendar.
     let summary=$('affiliate-upload-summary'), calendar=$('affiliate-upload-calendar');
