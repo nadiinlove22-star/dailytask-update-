@@ -988,7 +988,7 @@
       const previewCodes=order==='alternating'?Array.from({length:total},(_,i)=>String.fromCharCode(65+(i%products))):Array.from({length:total},(_,i)=>String.fromCharCode(65+Math.floor(i/videos)));
       $('affiliate-settings-summary').textContent='Total '+total+' video per hari ('+products+' produk × '+videos+' video per produk). Urutan: '+(order==='alternating'?'selang-seling':'berkelompok')+'. Jam '+start+'–'+end+'. '+(valid?'Jarak antarupload sekitar '+Math.floor(gap/60)+' jam atau lebih.':'Rentang tidak cukup: jarak minimal 1 jam antarupload. Perlebar jam atau kurangi jumlah video.')+(alternatingUnavailable?' Mode selang-seling memerlukan minimal 3 produk.':'')+' Pratinjau: '+previewTimes.map((time,i)=>time+' '+previewCodes[i]).join(' · ');
     };
-    launcher.addEventListener('click',()=>{const opening=panel.style.display==='none';if(opening){configureAffiliateSchedule();renderAffiliateSchedule();const current=affiliateScheduleSettings();$('affiliate-settings-order').value=current.orderMode==='alternating'?'alternating':'grouped';$('affiliate-settings-products').value=String(current.productsPerDay);$('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,current.videosPerDay)));}panel.style.display=opening?'block':'none';if(opening)updateSummary();});
+    launcher.addEventListener('click',()=>{const opening=panel.style.display==='none';if(opening){const current=affiliateScheduleSettings();$('affiliate-settings-order').value=current.orderMode==='alternating'?'alternating':'grouped';$('affiliate-settings-products').value=String(current.productsPerDay);$('affiliate-settings-videos').value=String(Math.max(1,Math.min(5,current.videosPerDay)));$('affiliate-settings-start').value=current.startTime;$('affiliate-settings-end').value=current.endTime;}panel.style.display=opening?'block':'none';if(opening)updateSummary();});
     $('affiliate-settings-close').addEventListener('click',()=>{panel.style.display='none';});
     $('affiliate-settings-products').addEventListener('change',updateSummary);
     $('affiliate-settings-order').addEventListener('change',updateSummary);
@@ -1557,7 +1557,7 @@
       stats.textContent=parts.join(' · ');info.appendChild(stats);
       if(item.videoIds.length){
         const video=document.createElement('div');video.className='mt-0.5 flex flex-wrap gap-1';
-        item.videoIds.forEach((v,vi)=>{const link=document.createElement('button');link.type='button';link.className='rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300';link.textContent='Video '+(vi+1)+' · '+v.orders+' pesanan';link.title='Lihat pesanan video ini di Laporan';link.addEventListener('click',()=>{if(typeof window.openAffiliateVideoReport==='function')window.openAffiliateVideoReport(v.id);});video.appendChild(link);});
+        item.videoIds.forEach((v,vi)=>{const link=document.createElement('button');link.type='button';link.className='rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300';link.textContent='Video '+(vi+1)+' · '+v.orders+' pesanan';link.title='Lihat pesanan video ini di Laporan';link.title='Buka video ini langsung di TikTok';link.addEventListener('click',()=>{if(typeof window.openTikTokContentById==='function')window.openTikTokContentById(v.id);});video.appendChild(link);});
         info.appendChild(video);
       }
       const button=document.createElement('button');button.type='button';button.className='shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[9px] font-bold text-white';button.textContent='Jadwalkan';
