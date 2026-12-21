@@ -1513,10 +1513,29 @@
     const tag=document.createElement('span');tag.className='text-[9px] text-slate-400';tag.textContent='Data '+result.referenceDate;
     const refresh=document.createElement('button');refresh.type='button';refresh.className='rounded-md border border-sky-500/40 bg-sky-950/60 px-2 py-1 text-[9px] font-semibold text-sky-200';refresh.textContent='↻ Refresh Analisa';
     refresh.title='Hitung ulang rekomendasi dari data Laporan dan Catatan terbaru';
-    refresh.addEventListener('click',()=>{
-      refresh.disabled=true;refresh.textContent='Memproses…';
-      requestAnimationFrame(()=>renderAffiliateRecommendations(section||host));
-    });
+    refresh.style.pointerEvents='auto';
+    refresh.style.position='relative';
+    refresh.style.zIndex='2';
+    refresh.addEventListener('click',(event)=>{
+      event.preventDefault();
+      event.stopPropagation();
+      if(refresh.disabled)return;
+      refresh.disabled=true;
+      refresh.textContent='Memproses…';
+      const target=section||host;
+      requestAnimationFrame(()=>{
+        try{
+          renderAffiliateRecommendations(target);
+          const updated=$('affiliate-ai-recommendations');
+          const status=updated?.querySelector('span');
+          if(status)status.textContent='Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        }catch(error){
+          refresh.disabled=false;
+          refresh.textContent='Coba Lagi';
+          refresh.title='Analisa gagal: '+String(error?.message||error);
+        }
+      });
+    },true);
     controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
     if(result.trap){
       const trap=document.createElement('div');trap.className='mb-1 text-[10px] text-rose-300';
@@ -1692,15 +1711,16 @@
         cell.setAttribute('aria-pressed',isDone?'true':'false');
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
         cell.addEventListener('click',()=>{
-          const previous=window.__affiliateGridSelected;
-          if(previous&&previous.itemKey!==itemKey){
-            const previousCell=body.querySelector('[data-affiliate-item-key="'+previous.itemKey+'"]');
-            if(previousCell){
-              const previousDone=affiliateGridDoneData()[previous.itemKey]===true;
-              previousCell.style.background=previousDone?'#1d4ed8':'#10251d';
-              previousCell.style.outline='';previousCell.style.outlineOffset='';
-            }
-          }
+          // Clear selection styling from every visible slot before selecting this one.
+          // This avoids stale highlights if a previous cell reference is no longer found.
+          const doneNow=affiliateGridDoneData();
+          body.querySelectorAll('[data-affiliate-item-key]').forEach(slotCell=>{
+            const key=slotCell.dataset.affiliateItemKey;
+            const slotDone=doneNow[key]===true;
+            slotCell.style.background=slotDone?'#1d4ed8':'#10251d';
+            slotCell.style.outline='';
+            slotCell.style.outlineOffset='';
+          });
           window.__affiliateGridSelected={dateKey,productCode:code,itemKey};
           cell.style.background=isDone?'#1d4ed8':'#0f766e';
           cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';
