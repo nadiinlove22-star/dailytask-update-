@@ -1685,12 +1685,28 @@
         cell.className='flex h-[42px] min-h-[42px] w-full flex-col items-center justify-center leading-tight'; cell.style.width='100%'; cell.style.minWidth='0';
         cell.innerHTML='<span class="text-[10px] font-bold text-white">'+time+'</span><span class="text-[12px] font-extrabold text-white">'+(isDone?'✓ ':'')+safeText(code)+'</span>';
         const isSelected=!!(window.__affiliateGridSelected&&window.__affiliateGridSelected.itemKey===itemKey);
+        cell.dataset.affiliateItemKey=itemKey;
         cell.style.background=isDone?'#1d4ed8':(isSelected?'#0f766e':'#10251d');
         if(isSelected){cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';}
         cell.style.color=isDone?'#fff':'#b7d7c5';
         cell.setAttribute('aria-pressed',isDone?'true':'false');
         cell.title=dateKey+' · '+time+' · Produk '+code+(isDone?' · sudah upload':' · tandai sudah upload');
-        cell.addEventListener('click',()=>{window.__affiliateGridSelected={dateKey,productCode:code,itemKey};renderAffiliateSchedule();showAffiliateProductTimes(dateKey,code);showAffiliateProductAssignment(dateKey,code);});
+        cell.addEventListener('click',()=>{
+          const previous=window.__affiliateGridSelected;
+          if(previous&&previous.itemKey!==itemKey){
+            const previousCell=body.querySelector('[data-affiliate-item-key="'+previous.itemKey+'"]');
+            if(previousCell){
+              const previousDone=affiliateGridDoneData()[previous.itemKey]===true;
+              previousCell.style.background=previousDone?'#1d4ed8':'#10251d';
+              previousCell.style.outline='';previousCell.style.outlineOffset='';
+            }
+          }
+          window.__affiliateGridSelected={dateKey,productCode:code,itemKey};
+          cell.style.background=isDone?'#1d4ed8':'#0f766e';
+          cell.style.outline='2px solid #6ee7b7';cell.style.outlineOffset='-2px';
+          showAffiliateProductTimes(dateKey,code);
+          showAffiliateProductAssignment(dateKey,code);
+        });
         td.appendChild(cell); tr.appendChild(td);
       }
       body.appendChild(tr);
