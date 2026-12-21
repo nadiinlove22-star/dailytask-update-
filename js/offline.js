@@ -119,6 +119,19 @@
     return data || null;
   }
 
+  async function preserveConflictSnapshot(local, userId) {
+    if (!local) return;
+    const recovery = {
+      ...local,
+      user_id: String(userId) + ':conflict',
+      source_user_id: String(userId),
+      conflict_saved_at: new Date().toISOString(),
+      dirty: false
+    };
+    try { await writeSnapshot(recovery); }
+    catch (err) { console.warn('Cadangan konflik lokal gagal dibuat:', err); }
+  }
+
   async function acceptCloudRow(data) {
     const snapshot = {
       user_id: String(currentUser.id),
@@ -151,10 +164,10 @@
       // Cloud is authoritative if another device changed it or if an old local
       // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
       if ((remote && remoteStamp !== baseStamp) || (!remote && baseStamp)) {
-        const recovery = { ...local, user_id: userId + ':conflict', source_user_id: userId, conflict_saved_at: new Date().toISOString(), dirty: false };
-        try { await writeSnapshot(recovery); } catch (backupError) { console.warn('Cadangan konflik lokal gagal dibuat:', backupError); }
+        await preserveConflictSnapshot(local, userId);
         if (remote) await acceptCloudRow(remote);
         else {
+          await preserveConflictSnapshot(latestLocal, userId);
           const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
           await writeSnapshot(empty);
           applySnapshot(empty);
@@ -258,7 +271,8 @@
               scheduleSync(0);
               return;
             }
-            // Cloud wins a detected conflict; never silently upload an old cache.
+            // Cloud wins a detected conflict; retain the local version for recovery.
+            await preserveConflictSnapshot(latestLocal, userId);
             await acceptCloudRow(remote);
             setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
             renderCurrentTab();
@@ -276,7 +290,7 @@
           const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
           await writeSnapshot(empty);
         } else if (latestLocal.base_cloud_updated_at) {
-          // A cloud row was removed elsewhere. Treat the verified absence as authoritative.
+          // A cloud row was removed elsewhere. Preserve the local version, then honor cloud absence.
           const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
           await writeSnapshot(empty);
           applySnapshot(empty);
