@@ -1323,58 +1323,148 @@
   }
 
 
-  // Local, deterministic product recommendations from imported report + completed upload history.
+  // Deterministic five-role affiliate recommendation engine.
   function affiliateRecommendationData() {
     const report=progressData?.__tiktokAffiliateReportV1;
     const notes=getNotes().filter(n=>n&&n.id&&String(n.name||'').trim());
-    if(!report||!Array.isArray(report.rows)||!report.rows.length||!notes.length) return [];
-    const mapping=progressData.__tiktokReportAiMatches?.mapping||{};
-    const normalize=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+    if(!notes.length) return {items:[],audit:['Belum ada Catatan produk.'],trap:null,blindSpot:'Belum ada data produk untuk dinilai.',referenceDate:todayKey()};
+    const normalize=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+    const stop=new Set(['dan','atau','untuk','dengan','yang','dari','di','ke','the','and','for','new','original','ori','produk','barang','murah','promo','diskon','viral','terlaris','official','resmi']);
+    const tokens=v=>[...new Set(normalize(v).split(' ').filter(x=>x&&!stop.has(x)))];
+    const fuzzyNote=name=>{
+      const src=tokens(name); if(!src.length)return null;
+      const ranked=notes.map(note=>{
+        const dst=tokens(note.name), common=dst.filter(t=>src.includes(t));
+        const coverage=dst.length?common.length/dst.length:0, precision=src.length?common.length/src.length:0;
+        const distinctive=common.filter(t=>t.length>=4).length;
+        const score=coverage*.78+precision*.12+Math.min(distinctive,2)/2*.10;
+        const enough=dst.length>=2?coverage>=.8&&distinctive>=1:(common.length===1&&common[0].length>=6&&src.length===1);
+        return {note,score,enough,coverage};
+      }).sort((a,b)=>b.score-a.score);
+      if(!ranked.length||!ranked[0].enough||ranked[0].score<.78)return null;
+      if(ranked[1]&&(ranked[0].score-ranked[1].score<.12||(ranked[0].coverage===1&&ranked[1].coverage===1)))return null;
+      return ranked[0].note;
+    };
+    const mapping=progressData?.__tiktokReportAiMatches?.mapping||{};
     const byId=new Map(notes.map(n=>[String(n.id),n]));
-    const byName=new Map(notes.map(n=>[normalize(n.name),n]));
-    const stats=new Map();
-    for(const row of report.rows){
+    const stats=new Map(notes.map(n=>[String(n.id),{
+      note:n,paid:new Set(),cancelled:new Set(),returned:new Set(),pending:new Set(),
+      units:0,gmv:0,commission:0,commissionKnown:false,rows:0,
+      lastOrderDate:'',recent7:0,prior7:0,recent30:0,videoIds:new Map()
+    }]));
+    const audit=[];
+    const unmatched=new Set(), ambiguous=new Set(), seenRows=new Set();
+    const rows=Array.isArray(report?.rows)?report.rows:[];
+    for(const row of rows){
       const product=String(row.product||'').trim();
-      const note=byId.get(String(mapping[product]||''))||byName.get(normalize(product));
-      if(!note) continue;
-      const id=String(note.id);
-      if(!stats.has(id)) stats.set(id,{note,paidOrders:new Set(),paidUnits:0,cancelOrders:new Set(),rows:0,gmv:0,commission:0});
-      const x=stats.get(id); x.rows++;
-      const status=String(row.status||'').toLowerCase();
-      const canceled=/cancel|canceled|cancelled|batal|refund|returned|dikembalikan/.test(status);
-      const paid=/paid|settled|complete|completed|dibayar|selesai|berhasil/.test(status)&&!canceled;
+      const mapped=byId.get(String(mapping[product]||''))||null;
+      const exact=notes.find(n=>normalize(n.name)===normalize(product))||null;
+      const fuzzy=(!mapped&&!exact)?fuzzyNote(product):null;
+      const note=mapped||exact||fuzzy;
+      if(!note){if(product)unmatched.add(product);continue;}
+      const x=stats.get(String(note.id)); if(!x)continue;
       const order=String(row.orderId||'').trim();
-      if(paid){if(order)x.paidOrders.add(order);x.paidUnits+=Number(row.quantity)||0;}
-      if(canceled&&order)x.cancelOrders.add(order);
-      x.gmv+=Number(row.gmv)||0;
-      x.commission+=Number(row.finalEarnings||row.actualCommission||row.estimatedCommission)||0;
+      const content=String(row.contentId||'').trim();
+      const sku=String(row.sku||'').trim();
+      const productId=String(row.productId||'').trim();
+      const rowKey=[order||'no-order',productId||normalize(product),sku,content,String(row.status||'')].join('|');
+      if(seenRows.has(rowKey))continue; seenRows.add(rowKey);
+      x.rows++;
+      const status=normalize(row.status);
+      const isReturn=/return|returned|refund|refunded|dikembalikan|retur/.test(status);
+      const isCancel=!isReturn&&/cancel|canceled|cancelled|batal/.test(status);
+      const isPaid=!isReturn&&!isCancel&&/paid|settled|complete|completed|dibayar|selesai|berhasil|pesanan diterima/.test(status);
+      const isPending=!isReturn&&!isCancel&&!isPaid&&/pending|process|processing|menunggu|belum bayar/.test(status);
+      const key=order||rowKey;
+      if(isPaid){x.paid.add(key);x.units+=Math.max(0,Number(row.quantity)||0);}
+      else if(isCancel)x.cancelled.add(key);
+      else if(isReturn)x.returned.add(key);
+      else if(isPending)x.pending.add(key);
+      const orderDate=String(row.orderDate||'').slice(0,10);
+      if(/^\d{4}-\d{2}-\d{2}$/.test(orderDate)&&orderDate>x.lastOrderDate)x.lastOrderDate=orderDate;
+      const today=new Date(todayKey()+'T12:00:00');
+      const orderDay=/^\d{4}-\d{2}-\d{2}$/.test(orderDate)?new Date(orderDate+'T12:00:00'):null;
+      const age=orderDay?Math.floor((today-orderDay)/86400000):9999;
+      if(isPaid&&age>=0&&age<=6)x.recent7++;
+      if(isPaid&&age>=7&&age<=13)x.prior7++;
+      if(isPaid&&age>=0&&age<=29)x.recent30++;
+      const gmv=Number(row.gmv); if(Number.isFinite(gmv))x.gmv+=gmv;
+      const commission=Number(row.finalEarnings||row.actualCommission||row.estimatedCommission);
+      if(Number.isFinite(commission)&&commission>0){x.commission+=commission;x.commissionKnown=true;}
+      if(isPaid&&content){const v=x.videoIds.get(content)||{orders:new Set(),units:0};if(order)v.orders.add(order);v.units+=Math.max(0,Number(row.quantity)||0);x.videoIds.set(content,v);}
     }
-    const done=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds();
-    const uploads=new Map();
-    Object.keys(done).forEach(key=>{
-      if(done[key]!==true)return;
-      const match=key.match(/^(\\d{4}-\\d{2}-\\d{2})_(\\d{2}:\\d{2})$/); if(!match)return;
-      const id=String(noteIds[key]||'');
-      const code=products[key]||'';
-      const resolved=id||String(affiliateGridProductNoteMap()[match[1]+'_'+code]||'');
-      if(!resolved||!byId.has(resolved))return;
-      const arr=uploads.get(resolved)||[];arr.push(match[1]);uploads.set(resolved,arr);
+    if(unmatched.size)audit.push(unmatched.size+' nama produk laporan belum cocok ke Catatan ('+[...unmatched].slice(0,4).join(', ')+(unmatched.size>4?', …':'')+').');
+    const done=affiliateGridDoneData(), products=affiliateGridSlotProducts(), noteIds=affiliateGridSlotNoteIds(), assignments=affiliateGridProductNoteMap();
+    const uploads=new Map(notes.map(n=>[String(n.id),[]]));
+    for(const key of Object.keys(done||{})){
+      if(done[key]!==true)continue;
+      const m=key.match(/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/);if(!m)continue;
+      const id=String(noteIds[key]||assignments[m[1]+'_'+(products[key]||'')]||'');
+      if(id&&uploads.has(id))uploads.get(id).push({date:m[1],time:m[2]});
+    }
+    const refDate=todayKey(), ref=new Date(refDate+'T12:00:00');
+    const daysSince=date=>{if(!date)return null;const d=new Date(date+'T12:00:00');return Number.isNaN(d.getTime())?null:Math.max(0,Math.floor((ref-d)/86400000));};
+    const candidates=notes.map(note=>{
+      const x=stats.get(String(note.id));
+      const history=(uploads.get(String(note.id))||[]).sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
+      const uploadCount=history.length,last=history[history.length-1]||null,age=last?daysSince(last.date):null;
+      const orders=x.paid.size,cancelled=x.cancelled.size,returned=x.returned.size,interest=orders+cancelled+returned;
+      const successPoints=Math.min(35,orders*7);
+      const interestPoints=Math.min(25,interest*4);
+      const recencyPoints=age===null?6:age<=2?20:age<=7?16:age<=14?12:age<=30?8:4;
+      const efficiencyPoints=x.commissionKnown?Math.min(20,10+Math.log10(Math.max(1,x.commission))*2):10;
+      const raw=Math.min(100,successPoints+interestPoints+recencyPoints+efficiencyPoints);
+      const multiplier=(uploadCount<=2&&(orders>=1||cancelled+returned>=1))?.88:(uploadCount>=3&&uploadCount<=5||orders>=2&&orders<=4)?.95:1;
+      const riskRate=interest?(cancelled+returned)/interest:0;
+      const penalty=riskRate>=.75?20:riskRate>=.5?15:riskRate>=.3?10:riskRate>=.15?5:0;
+      const finalScore=Math.max(0,Math.round((raw*multiplier-penalty)*100)/100);
+      const growth=x.recent7-x.prior7;
+      const confidence=uploadCount>=6&&orders>=3?'high':uploadCount>=3&&orders>=1?'moderate':'low';
+      return {id:String(note.id),note,orders,units:x.units,cancelled,returned,pending:x.pending.size,interest,
+        uploadCount,lastUpload:last?last.date+' '+last.time:'',daysSinceLastUpload:age,
+        rawScore:Math.round(raw*100)/100,multiplier,returnPenalty:penalty,finalScore,
+        commission:x.commissionKnown?x.commission:null,gmv:x.gmv,commissionKnown:x.commissionKnown,
+        recent7:x.recent7,prior7:x.prior7,recent30:x.recent30,growth,
+        videoIds:[...x.videoIds.entries()].map(([id,v])=>({id,orders:v.orders.size,units:v.units})).sort((a,b)=>b.orders-a.orders),
+        confidence,reason:'',role:'',overrideUsed:false,overrideReason:''};
     });
-    const today=new Date();today.setHours(12,0,0,0);
-    const daysAgo=value=>{if(!value)return 999;const d=new Date(value+'T12:00:00');return Number.isNaN(d.getTime())?999:Math.max(0,Math.floor((today-d)/86400000));};
-    return [...stats.entries()].map(([id,x])=>{
-      const dates=(uploads.get(id)||[]).sort();
-      const uploadCount=dates.length, lastUpload=dates[dates.length-1]||'';
-      const age=daysAgo(lastUpload);
-      const orders=x.paidOrders.size, units=x.paidUnits, canceled=x.cancelOrders.size;
-      const perUpload=orders/Math.max(1,uploadCount);
-      let score=Math.min(30,orders*7+units*2)+Math.min(20,perUpload*12)+Math.min(20,age/2)+
-        (orders>0&&uploadCount<=3?12:0)+(canceled>0?Math.min(5,canceled):0)+Math.min(10,Math.log10(Math.max(1,x.gmv))*1.5);
-      if(uploadCount===0)score-=8;
-      if(uploadCount>8&&orders===0)score-=18;
-      const reason=orders>0?(age>=10?'Pernah terjual · lama tidak diposting':uploadCount<=3?'Ada penjualan · masih sedikit diuji':'Sudah menghasilkan penjualan'):canceled>0?'Ada pesanan batal · perlu diuji ulang':uploadCount===0?'Belum ada riwayat upload':'Belum terbukti menghasilkan penjualan';
-      return {id,note:x.note,score,orders,units,canceled,uploadCount,lastUpload,age,reason,gmv:x.gmv,commission:x.commission};
-    }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.orders-a.orders||b.age-a.age).slice(0,5);
+    const sort=(a,b)=>b.finalScore-a.finalScore||b.orders-a.orders||b.multiplier-a.multiplier||(b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1);
+    const selected=[],used=new Set();
+    const pick=(role,predicate,fallbackReason)=>{
+      const pool=candidates.filter(x=>!used.has(x.id)&&predicate(x)).sort(sort);
+      const item=pool[0]||candidates.filter(x=>!used.has(x.id)).sort((a,b)=>{
+        if(role==='Revival')return (b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1)||sort(a,b);
+        if(role==='Fresh Test')return a.uploadCount-b.uploadCount||sort(a,b);
+        if(role==='Early Signal Retest')return (b.interest-a.interest)||sort(a,b);
+        return sort(a,b);
+      })[0];
+      if(!item)return;
+      item.role=role;item.overrideUsed=!pool.length;item.overrideReason=pool.length?'':fallbackReason;
+      used.add(item.id);selected.push(item);
+    };
+    pick('Winner',x=>x.orders>=2&&x.uploadCount>=3&&x.cancelled+x.returned<=Math.max(1,x.orders*.5),'Tidak ada produk yang memenuhi syarat Winner; dipilih kandidat dengan skor tertinggi.');
+    pick('Rising',x=>x.growth>0||x.recent7>0&&x.orders>0,'Sinyal kenaikan 7 hari belum cukup; dipilih kandidat terkuat yang belum terpakai.');
+    pick('Revival',x=>x.orders>=1&&x.daysSinceLastUpload!==null&&x.daysSinceLastUpload>=7,'Belum ada produk terbukti yang cukup lama tidak diunggah; dipilih produk dengan jeda upload terpanjang.');
+    pick('Fresh Test',x=>x.uploadCount<=2&&x.orders===0&&x.interest===0,'Kandidat minim riwayat dipilih sebagai eksperimen; bukan klaim produk potensial.');
+    pick('Early Signal Retest',x=>x.uploadCount<=2&&x.interest>=1,'Belum ada kandidat early-signal ideal; dipilih kandidat dengan minat checkout tertinggi.');
+    if(selected.length<5)for(const item of candidates.filter(x=>!used.has(x.id)).sort(sort).slice(0,5-selected.length)){item.role='Cadangan';item.overrideUsed=true;item.overrideReason='Jumlah kandidat sesuai peran tidak cukup; dipilih berdasarkan skor keseluruhan.';selected.push(item);}
+    selected.forEach(x=>{
+      x.reason=x.role==='Winner'?'Penjualan berulang dengan riwayat upload memadai.':
+        x.role==='Rising'?(x.growth>0?'Pesanan 7 hari naik dibanding 7 hari sebelumnya.':'Ada pesanan pada periode terbaru.'):
+        x.role==='Revival'?'Produk pernah terjual dan jeda upload relatif panjang.':
+        x.role==='Fresh Test'?'Riwayat upload/penjualan masih minim; layak diuji terbatas.':
+        x.role==='Early Signal Retest'?'Ada sinyal pesanan/batal/retur dengan sampel upload kecil.':
+        'Kandidat cadangan berdasarkan skor.';
+    });
+    if(!rows.length)audit.push('Laporan penjualan belum diimpor atau kosong; skor penjualan tidak tersedia.');
+    if(rows.length&&unmatched.size===rows.length)audit.push('Tidak ada baris laporan yang berhasil dicocokkan ke Catatan; jangan anggap skor nol sebagai produk gagal.');
+    const duplicates=rows.length-seenRows.size;if(duplicates>0)audit.push(duplicates+' baris duplikat laporan diabaikan.');
+    const noDate=rows.filter(r=>!r.orderDate).length;if(noDate)audit.push(noDate+' baris tidak memiliki tanggal pesanan; tidak dipakai untuk tren 7/30 hari.');
+    if(!audit.length)audit.push('Pencocokan dan deduplikasi selesai; status pesanan dihitung terpisah.');
+    const trap=candidates.filter(x=>x.cancelled+x.returned>0).sort((a,b)=>((b.cancelled+b.returned)/Math.max(1,b.interest))-((a.cancelled+a.returned)/Math.max(1,a.interest))||sort(a,b))[0]
+      ||candidates.filter(x=>x.uploadCount>=6&&x.orders===0).sort((a,b)=>b.uploadCount-a.uploadCount)[0]||null;
+    const blindSpot=rows.some(r=>!r.contentId)?'Sebagian baris penjualan tidak memiliki Content ID. Hubungan penjualan dengan video tertentu belum terverifikasi; jadwal dan tanggal pesanan hanya memberi indikasi waktu.':'Content ID tersedia pada baris penjualan, tetapi tanggal unggah video tidak berasal dari Content ID; atribusi tetap perlu dicocokkan dengan riwayat unggah.';
+    return {items:selected.slice(0,5),audit,trap,blindSpot,referenceDate:refDate};
   }
   async function scheduleAffiliateRecommendation(noteId) {
     const note=getNotes().find(n=>String(n.id)===String(noteId));
@@ -1411,33 +1501,53 @@
     const detail=$('affiliate-product-detail');
     const anchor=$('affiliate-grid-scroll')||detail||$('affiliate-grid-range');
     const host=section||anchor?.parentElement||document.getElementById('affiliate-grid-body')?.parentElement;
-    if(!host) return;
-    if(detail&&detail.parentElement===host) detail.after(panel);
-    else if(anchor&&anchor.parentElement===host) anchor.after(panel);
+    if(!host)return;
+    if(detail&&detail.parentElement===host)detail.after(panel);
+    else if(anchor&&anchor.parentElement===host)anchor.after(panel);
     else host.appendChild(panel);
-    const items=affiliateRecommendationData();
+    const result=affiliateRecommendationData(),items=result.items||[];
     panel.innerHTML='';
     const header=document.createElement('div');header.className='mb-2 flex items-center justify-between gap-2';
-    const heading=document.createElement('strong');heading.className='text-sm text-white';heading.textContent='5 Rekomendasi Produk';
-    const tag=document.createElement('span');tag.className='rounded-full bg-emerald-900/70 px-2 py-1 text-[10px] font-semibold text-emerald-200';tag.textContent='Dari Laporan + Jadwal';
+    const heading=document.createElement('strong');heading.className='text-sm text-white';heading.textContent='Rekomendasi Produksi · '+result.referenceDate;
+    const tag=document.createElement('span');tag.className='rounded-full bg-emerald-900/70 px-2 py-1 text-[10px] font-semibold text-emerald-200';tag.textContent='5 peran · berbasis data';
     header.append(heading,tag);panel.appendChild(header);
-    if(!items.length){
-      const empty=document.createElement('p');empty.className='text-xs leading-relaxed text-slate-400';
-      empty.textContent='Impor Laporan dan hubungkan nama produk dengan Catatan untuk melihat rekomendasi.';
-      panel.appendChild(empty);return;
+    const audit=document.createElement('div');audit.className='mb-2 rounded-lg border border-slate-800 bg-slate-950/50 p-2';
+    const auditTitle=document.createElement('div');auditTitle.className='text-[10px] font-bold text-amber-200';auditTitle.textContent='Audit & batas data';
+    const auditText=document.createElement('div');auditText.className='mt-1 text-[10px] leading-relaxed text-slate-400';auditText.textContent=(result.audit||[]).join(' ');
+    const blind=document.createElement('div');blind.className='mt-1 text-[10px] leading-relaxed text-slate-400';blind.textContent='Blind spot: '+(result.blindSpot||'—');
+    audit.append(auditTitle,auditText,blind);panel.appendChild(audit);
+    if(result.trap){
+      const trap=document.createElement('div');trap.className='mb-2 rounded-lg border border-rose-500/30 bg-rose-950/20 p-2';
+      const t=document.createElement('div');t.className='text-[10px] font-bold text-rose-300';t.textContent='Trap alert · '+result.trap.note.name;
+      const d=document.createElement('div');d.className='mt-1 text-[10px] text-slate-300';d.textContent='Batal '+result.trap.cancelled+' · retur/refund '+result.trap.returned+' · pesanan selesai '+result.trap.orders+'. Periksa varian, stok, ekspektasi konten, dan kualitas seller.';
+      trap.append(t,d);panel.appendChild(trap);
     }
+    if(!items.length){
+      const empty=document.createElement('p');empty.className='text-xs leading-relaxed text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan untuk mulai membuat rekomendasi.';panel.appendChild(empty);return;
+    }
+    const roleLabels={Winner:'Pemenang',Rising:'Sedang naik',Revival:'Bangkitkan', 'Fresh Test':'Tes baru','Early Signal Retest':'Tes ulang sinyal',Cadangan:'Cadangan'};
     items.forEach((item,index)=>{
-      const row=document.createElement('div');row.className='flex items-center gap-2 border-t border-slate-800 py-2';
+      const row=document.createElement('div');row.className='border-t border-slate-800 py-2';
+      const top=document.createElement('div');top.className='flex items-start gap-2';
       const number=document.createElement('span');number.className='w-4 shrink-0 text-xs font-bold text-slate-500';number.textContent=String(index+1);
       const info=document.createElement('div');info.className='min-w-0 flex-1';
-      const name=document.createElement('div');name.className='truncate text-xs font-bold text-white';name.textContent=item.note.name;
-      const reason=document.createElement('div');reason.className='mt-0.5 text-[10px] text-emerald-300';reason.textContent=item.reason;
-      const meta=document.createElement('div');meta.className='mt-0.5 text-[10px] text-slate-400';
-      meta.textContent=item.orders+' selesai · '+item.units+' unit · '+(item.lastUpload?'Upload '+item.age+' hari lalu':'Belum ada upload tercatat');
-      info.append(name,reason,meta);
-      const button=document.createElement('button');button.type='button';button.className='shrink-0 rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white';button.textContent='Jadwalkan';
-      button.addEventListener('click',()=>scheduleAffiliateRecommendation(item.id));
-      row.append(number,info,button);panel.appendChild(row);
+      const name=document.createElement('div');name.className='text-xs font-bold text-white';name.textContent=item.note.name;
+      const role=document.createElement('div');role.className='mt-0.5 text-[10px] font-semibold text-emerald-300';role.textContent=roleLabels[item.role]+' · skor '+item.finalScore.toFixed(2)+' · confidence '+item.confidence;
+      const reason=document.createElement('div');reason.className='mt-0.5 text-[10px] text-slate-300';reason.textContent=item.reason+(item.overrideUsed?' (fallback: '+item.overrideReason+')':'');
+      const metrics=document.createElement('div');metrics.className='mt-1 text-[10px] leading-relaxed text-slate-400';
+      metrics.textContent=item.orders+' pesanan selesai · '+item.units+' unit · batal '+item.cancelled+' · retur '+item.returned+' · '+item.uploadCount+' upload'+(item.lastUpload?' · terakhir '+item.lastUpload:' · belum ada upload tercatat');
+      info.append(name,role,reason,metrics);top.append(number,info);row.appendChild(top);
+      if(item.videoIds.length){
+        const video=document.createElement('div');video.className='mt-1 pl-6 text-[9px] text-sky-300';
+        video.textContent='Video dengan pesanan (Content ID): '+item.videoIds.slice(0,2).map(v=>v.id+' ('+v.orders+' pesanan)').join(' · ');
+        row.appendChild(video);
+      }
+      const experiment=document.createElement('div');experiment.className='mt-1 pl-6 text-[9px] text-slate-500';
+      experiment.textContent='Eksperimen 2 video: ubah satu variabel hook/angle; ukur retensi 2 detik dan klik produk. Jangan simpulkan video penyebab penjualan tanpa atribusi ID.';
+      row.appendChild(experiment);
+      const actions=document.createElement('div');actions.className='mt-2 flex justify-end';
+      const button=document.createElement('button');button.type='button';button.className='rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-bold text-white';button.textContent='Jadwalkan';
+      button.addEventListener('click',()=>scheduleAffiliateRecommendation(item.id));actions.appendChild(button);row.appendChild(actions);panel.appendChild(row);
     });
   }
 
