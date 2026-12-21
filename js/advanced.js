@@ -1426,10 +1426,10 @@
         rawScore:Math.round(raw*100)/100,multiplier,returnPenalty:penalty,finalScore,
         commission:x.commissionKnown?x.commission:null,gmv:x.gmv,commissionKnown:x.commissionKnown,
         recent7:x.recent7,prior7:x.prior7,recent30:x.recent30,growth,
-        videoIds:[...x.videoIds.entries()].map(([id,v])=>({id,orders:v.orders.size,units:v.units})).sort((a,b)=>b.interest-a.interest),
+        videoIds:[...x.videoIds.entries()].map(([id,v])=>({id,orders:v.orders.size,units:v.units})).sort((a,b)=>b.orders-a.orders),
         confidence,reason:'',role:'',overrideUsed:false,overrideReason:''};
     });
-    const sort=(a,b)=>b.finalScore-a.finalScore||b.orders-a.orders||b.multiplier-a.multiplier||(b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1);
+    const sort=(a,b)=>b.finalScore-a.finalScore||b.totalOrders-a.totalOrders||b.multiplier-a.multiplier||(b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1);
     const selected=[],used=new Set();
     const pick=(role,predicate,fallbackReason)=>{
       const pool=candidates.filter(x=>!used.has(x.id)&&predicate(x)).sort(sort);
