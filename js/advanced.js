@@ -1409,7 +1409,12 @@
     let panel=$('affiliate-ai-recommendations');
     if(!panel){panel=document.createElement('section');panel.id='affiliate-ai-recommendations';panel.className='mt-3 rounded-xl border border-slate-700 bg-slate-900/80 p-3';}
     const detail=$('affiliate-product-detail');
-    if(detail&&detail.parentElement===section) detail.after(panel); else section.appendChild(panel);
+    const anchor=$('affiliate-grid-scroll')||detail||$('affiliate-grid-range');
+    const host=section||anchor?.parentElement||document.getElementById('affiliate-grid-body')?.parentElement;
+    if(!host) return;
+    if(detail&&detail.parentElement===host) detail.after(panel);
+    else if(anchor&&anchor.parentElement===host) anchor.after(panel);
+    else host.appendChild(panel);
     const items=affiliateRecommendationData();
     panel.innerHTML='';
     const header=document.createElement('div');header.className='mb-2 flex items-center justify-between gap-2';
@@ -1447,7 +1452,8 @@
     if(!head||!body) return;
     configureAffiliateSchedule();
     ensureAffiliateScheduleSettingsUI();
-    const section=$('affiliate-grid-range').closest('section');
+    const range=$('affiliate-grid-range');
+    const section=range?.closest('section')||range?.parentElement||$('affiliate-grid-scroll')?.parentElement;
     renderAffiliateRecommendations(section);
     $('affiliate-grid-range').textContent='Riwayat & jadwal 30 hari';
     // Replace the dense timetable with a compact lifetime counter and a navigable monthly calendar.
