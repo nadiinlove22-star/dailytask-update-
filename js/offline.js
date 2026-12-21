@@ -163,7 +163,7 @@
 
       // Cloud is authoritative if another device changed it or if an old local
       // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
-      if ((remote && remoteStamp !== baseStamp) || (!remote && baseStamp)) {
+      if ((remote && (!baseStamp || remoteStamp !== baseStamp)) || (!remote && baseStamp)) {
         await preserveConflictSnapshot(local, userId);
         if (remote) await acceptCloudRow(remote);
         else {
