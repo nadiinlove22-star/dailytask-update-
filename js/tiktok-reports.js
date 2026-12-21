@@ -293,7 +293,10 @@
   function setReportYear(value){const year=Number(value);if(Number.isInteger(year)&&year>=2000&&year<=2100){reportYear=year;reportPeriod='year';}render();}
   function setReportMonth(year,month){const y=Number(year),m=Number(month);if(Number.isInteger(y)&&y>=2000&&y<=2100&&Number.isInteger(m)&&m>=0&&m<=11){reportYear=y;reportSpecificDate=dateKey(new Date(y,m,1));reportPeriod='month';render();}}
   window.setTikTokReportPeriod=setReportPeriod;
-  window.setTikTokReportDate=setReportSpecificDate;\n  window.setTikTokReportDay=setReportDay;\n  window.setTikTokReportWeekAnchor=setReportWeekAnchor;\n  window.setTikTokReportMonthValue=setReportMonthValue;
+  window.setTikTokReportDate=setReportSpecificDate;
+  window.setTikTokReportDay=setReportDay;
+  window.setTikTokReportWeekAnchor=setReportWeekAnchor;
+  window.setTikTokReportMonthValue=setReportMonthValue;
   window.setTikTokReportYear=setReportYear;
   window.setTikTokReportMonth=setReportMonth;
   window.filterTikTokReportProducts = value => { const query=norm(value); document.querySelectorAll('[data-report-product]').forEach(el=>{el.hidden=!!query&&!String(el.getAttribute('data-report-product')||'').includes(query);}); };
