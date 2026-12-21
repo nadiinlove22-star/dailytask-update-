@@ -561,8 +561,11 @@
   async function importFile(event) {
     const file=event?.target?.files?.[0]; if(!file) return;
     const status=$('tiktok-report-import-status'), button=$('tiktok-report-import-button');
-    const say=(msg,err=false)=>{if(status){status.textContent=msg;status.className='text-[11px] '+(err?'text-rose-400':'text-slate-400');}};
+    let progress=status?.parentElement?.querySelector('#tiktok-report-progress');
+    if(status&&!progress){progress=document.createElement('progress');progress.id='tiktok-report-progress';progress.max=100;progress.value=0;progress.className='w-full h-1.5 rounded accent-emerald-500';status.insertAdjacentElement('afterend',progress);}
+    const say=(msg,err=false,pct=null)=>{if(status){status.textContent=msg;status.className='text-[11px] '+(err?'text-rose-400':'text-slate-400');}if(progress&&pct!==null){progress.value=pct;progress.classList.toggle('hidden',pct>=100||err);}};
     if(button)button.disabled=true;
+    say('Menyiapkan impor…',false,3);
     try{
       let headers=[],rawRows=[],sourceSheets=[];
       const ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -588,13 +591,28 @@
         rawRows=matrix.map(values=>{const o={};headers.forEach((h,i)=>{if(h)o[h]=values[i]??'';});return o;});
         sourceSheets=[{name:'CSV',headers:[...headers],rowCount:rawRows.length}];
       }else{
+        say('Memuat pembaca Excel…',false,10);
         await loadXlsx();
+        say('Membaca file Excel…',false,20);
         const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:'array',cellDates:true});
         if(!workbook.SheetNames?.length)throw new Error('File Excel tidak memiliki sheet.');
         const headerMatches=(values,field)=>values.some(v=>(aliases[field]||[]).some(a=>norm(v)===norm(a)));
-        for(const sheetName of workbook.SheetNames){
+        for(const [sheetIndex,sheetName] of workbook.SheetNames.entries()){
+          say('Memeriksa sheet '+(sheetIndex+1)+'/'+workbook.SheetNames.length+'…',false,25+Math.round(15*sheetIndex/Math.max(1,workbook.SheetNames.length)));
           const sheet=workbook.Sheets[sheetName];if(!sheet||!sheet['!ref'])continue;
-          const range=XLSX.utils.decode_range(sheet['!ref']);
+          // Beberapa ekspor TikTok memiliki !ref rusak (mis. A1) meski sel data
+          // sebenarnya membentang sampai ribuan baris. Hitung rentang dari alamat sel nyata.
+          const declaredRange=XLSX.utils.decode_range(sheet['!ref']);
+          let actualRange={s:{r:declaredRange.s.r,c:declaredRange.s.c},e:{r:declaredRange.e.r,c:declaredRange.e.c}};
+          for(const key of Object.keys(sheet)){
+            if(!/^[A-Z]{1,3}[1-9]\\d*$/.test(key))continue;
+            const cellPos=XLSX.utils.decode_cell(key);
+            actualRange.s.r=Math.min(actualRange.s.r,cellPos.r);
+            actualRange.s.c=Math.min(actualRange.s.c,cellPos.c);
+            actualRange.e.r=Math.max(actualRange.e.r,cellPos.r);
+            actualRange.e.c=Math.max(actualRange.e.c,cellPos.c);
+          }
+          const range=actualRange;
           const cellAt=(r,ci)=>sheet[XLSX.utils.encode_cell({r,c:ci})];
           const cellText=cell=>cell?(cell.v instanceof Date?reportDateISO(cell.v):String(cell.w??XLSX.utils.format_cell(cell)??cell.v??'')):'';
           let headerRow=-1;
@@ -611,6 +629,7 @@
           }
           const sheetRows=[];
           for(let ri=headerRow+1;ri<=range.e.r;ri++){
+            if((ri-headerRow)%100===0)say('Membaca '+sheetName+': baris '+number(ri-headerRow)+' dari '+number(range.e.r-headerRow)+'…',false,40+Math.round(25*(ri-headerRow)/Math.max(1,range.e.r-headerRow)));
             const row={};let hasValue=false;
             for(const h of sheetHeaders){
               const cell=cellAt(ri,h.ci),target=cell?.l?.Target||cell?.l?.target;
@@ -629,12 +648,14 @@
           headers=[...new Set([...headers,...enrichedHeaders])];
         }
       }
+      say('Memvalidasi '+number(rawRows.length)+' baris dari file…',false,72);
       if(!rawRows.length)throw new Error('File tidak berisi baris data pada sheet mana pun.');
       const headerNorm=headers.map(norm);
       const orderHeader=headerNorm.some(h=>aliases.orderId.some(a=>norm(a)===h));
       const productHeader=headerNorm.some(h=>aliases.product.some(a=>norm(a)===h));
       if(!orderHeader||!productHeader)throw new Error('Kolom Order ID dan Product Name tidak ditemukan. Data dari semua sheet sudah diperiksa; pastikan file merupakan ekspor pesanan TikTok Affiliate.');
       const incoming=rawRows.map(normalizeRow).filter(r=>r.orderId||String(val(r.raw,'product')||'').trim());
+      say('Menggabungkan '+number(incoming.length)+' baris pesanan…',false,82);
       if(!incoming.length)throw new Error('Tidak ditemukan baris pesanan yang dapat dibaca. Data sheet sumber tetap perlu diperiksa.');
       const old=currentReport();
       const map=new Map((old?.rows||[]).map(r=>[recordKey(r),r]));
@@ -657,9 +678,11 @@
       }
       const rows=[...map.values()];
       progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),importedAtISO:new Date().toISOString(),headers,rows,sheets:sourceSheets};
+      say('Menyimpan dan menyinkronkan data…',false,93);
       const saved=typeof saveData==='function'?await saveData():false;
       if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && saved!==true) say('Data terbaca, tetapi sinkronisasi cloud gagal. Periksa koneksi lalu coba impor/simpan lagi.',true);
       else say(`Berhasil membaca ${number(incoming.length)} baris pesanan dari ${number(sourceSheets.length)} sheet. ${number(added)} baru, ${number(updated)} diperbarui; semua kolom dan data sumber disimpan.`);
+      if(progress)progress.value=100;
       render();
     }catch(err){say(err?.message||'File gagal dibaca.',true);}
     finally{if(button)button.disabled=false;if(event?.target)event.target.value='';}
