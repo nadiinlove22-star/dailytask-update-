@@ -1104,11 +1104,24 @@ function switchTab(tabName) {
         } catch (err) { showTabRenderError('Analisa', err, 'analysis-products-list'); }
     }
 
-    if (tabName === 'reports' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
-        try {
-            if (typeof window.renderTikTokReport === 'function') window.renderTikTokReport();
-            else throw new Error('Fungsi laporan TikTok tidak termuat');
-        } catch (err) { showTabRenderError('Laporan TikTok', err, 'tiktok-report-content'); }
+    if (tabName === 'reports') {
+        // Beri browser satu frame untuk menampilkan tab dahulu. Jika pengguna
+        // langsung pindah tab, pekerjaan laporan dibatalkan sebelum dimulai.
+        const ticket = (window.__dailyTaskReportRenderTicket || 0) + 1;
+        window.__dailyTaskReportRenderTicket = ticket;
+        const renderReportWhenVisible = () => {
+            if (ticket !== window.__dailyTaskReportRenderTicket || !targetTab || targetTab.classList.contains('hidden')) return;
+            if (window.DailyTaskPerformance && !window.DailyTaskPerformance.shouldRender(tabName)) return;
+            try {
+                if (typeof window.renderTikTokReport === 'function') window.renderTikTokReport();
+                else throw new Error('Fungsi laporan TikTok tidak termuat');
+            } catch (err) { showTabRenderError('Laporan TikTok', err, 'tiktok-report-content'); }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(renderReportWhenVisible);
+        else setTimeout(renderReportWhenVisible, 0);
+    } else {
+        // Invalidasi render laporan yang belum mulai jika pengguna memilih tab lain.
+        window.__dailyTaskReportRenderTicket = (window.__dailyTaskReportRenderTicket || 0) + 1;
     }
 
     if (tabName === 'stats' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
