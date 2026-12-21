@@ -238,6 +238,7 @@
   let reportSpecificDate='';
   let reportYear=null;
   let reportShowPerformance = false;
+  let reportContentFilter = '';
   let reportAiBusy = false;
   // Cache tanggal divalidasi dari isi kolom tanggal, bukan hanya identitas array.
   // Ini mencegah laporan tahunan memakai tanggal lama bila baris diperbarui in-place.
@@ -327,6 +328,13 @@
   function setReportYear(value){const year=Number(value);if(Number.isInteger(year)&&year>=2000&&year<=2100){reportYear=year;reportPeriod='year';}render();}
   function setReportMonth(year,month){const y=Number(year),m=Number(month);if(Number.isInteger(y)&&y>=2000&&y<=2100&&Number.isInteger(m)&&m>=0&&m<=11){reportYear=y;reportSpecificDate=dateKey(new Date(y,m,1));reportPeriod='month';render();}}
   window.setTikTokReportPeriod=setReportPeriod;
+  window.openAffiliateVideoReport = contentId => {
+    reportContentFilter=String(contentId||'').trim();
+    if(!reportContentFilter)return;
+    if(typeof window.switchTab==='function')window.switchTab('reports');
+    else if(typeof switchTab==='function')switchTab('reports');
+  };
+  window.clearAffiliateVideoReportFilter = () => { reportContentFilter=''; render(); };
   window.setTikTokReportDate=setReportSpecificDate;
   window.setTikTokReportDay=setReportDay;
   window.setTikTokReportWeekAnchor=setReportWeekAnchor;
@@ -351,7 +359,7 @@
     const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
     const uploadLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
-    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
+    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,contentFilter:reportContentFilter,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
     if(lastRenderedReportState && lastRenderedReportState.rows===renderState.rows &&
       lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
       lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
@@ -391,8 +399,9 @@
     const fromKey=dateKey(from),toKey=dateKey(to);
     let rows=datedRows.filter(r=>r._reportDate && dateKey(r._reportDate)>=fromKey && dateKey(r._reportDate)<=toKey);
     if(!validDates.length) rows=allRows;
+    if(reportContentFilter) rows=allRows.filter(r=>String(r.contentId||'').trim()===reportContentFilter);
     const dateFmt={day:'numeric',month:'long',year:'numeric'};
-    const rangeLabel=reportPeriod==='day'?anchor.toLocaleDateString('id-ID',{weekday:'long',...dateFmt}):reportPeriod==='week'?'7 hari · '+from.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})+' – '+to.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):reportPeriod==='month'?anchor.toLocaleDateString('id-ID',{month:'long',year:'numeric'}):reportPeriod==='year'?'Tahun '+reportYear:anchor.toLocaleDateString('id-ID',{weekday:'long',...dateFmt});
+    const rangeLabel=reportContentFilter?'Semua tanggal · Content ID '+reportContentFilter:reportPeriod==='day'?anchor.toLocaleDateString('id-ID',{weekday:'long',...dateFmt}):reportPeriod==='week'?'7 hari · '+from.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})+' – '+to.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):reportPeriod==='month'?anchor.toLocaleDateString('id-ID',{month:'long',year:'numeric'}):reportPeriod==='year'?'Tahun '+reportYear:anchor.toLocaleDateString('id-ID',{weekday:'long',...dateFmt});
     const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     const monthDays = new Date(anchor.getFullYear(), anchor.getMonth()+1, 0).getDate();
     const monthOffset = (monthStart.getDay()+6)%7;
