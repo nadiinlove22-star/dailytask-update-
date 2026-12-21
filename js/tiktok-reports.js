@@ -308,7 +308,7 @@
     return d?dateKey(d):String(value??'').trim();
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
-  function reportIndex.latestLabel{
+  function latestImportLabel(report){
     // Label "Impor terbaru" menunjukkan tanggal pesanan paling akhir di dalam
     // file sumber, bukan tanggal/jam file diimpor ke aplikasi.
     let latest=null;
