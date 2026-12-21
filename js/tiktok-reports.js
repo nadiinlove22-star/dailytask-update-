@@ -237,7 +237,7 @@
   let reportAiBusy = false;
   // Cache tanggal divalidasi dari isi kolom tanggal, bukan hanya identitas array.
   // Ini mencegah laporan tahunan memakai tanggal lama bila baris diperbarui in-place.
-  let datedRowsCache = { fingerprint: null, value: null };
+  let datedRowsCache = { rows: null, value: null };
   let lastRenderedReportState = null;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
@@ -289,7 +289,7 @@
   function setReportSpecificDate(value){if(value){reportSpecificDate=value;reportPeriod='specific';}render();}
   function setReportDay(value){if(value){reportSpecificDate=value;reportPeriod='day';}render();}
   function setReportWeekAnchor(value){if(value){reportSpecificDate=value;reportPeriod='week';}render();}
-  function setReportMonthValue(value){if(/^\\d{4}-\\d{2}$/.test(value)){reportSpecificDate=value+'-01';reportYear=Number(value.slice(0,4));reportPeriod='month';}render();}
+  function setReportMonthValue(value){if(/^\d{4}-\d{2}$/.test(value)){reportSpecificDate=value+'-01';reportYear=Number(value.slice(0,4));reportPeriod='month';}render();}
   function setReportYear(value){const year=Number(value);if(Number.isInteger(year)&&year>=2000&&year<=2100){reportYear=year;reportPeriod='year';}render();}
   function setReportMonth(year,month){const y=Number(year),m=Number(month);if(Number.isInteger(y)&&y>=2000&&y<=2100&&Number.isInteger(m)&&m>=0&&m<=11){reportYear=y;reportSpecificDate=dateKey(new Date(y,m,1));reportPeriod='month';render();}}
   window.setTikTokReportPeriod=setReportPeriod;
@@ -317,10 +317,8 @@
     const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
     const uploadLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
-    const dateFingerprint=JSON.stringify(allRows.map(r=>r.orderDate??''));
-    const renderState={rows:allRows,dateFingerprint,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
+    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
     if(lastRenderedReportState && lastRenderedReportState.rows===renderState.rows &&
-      lastRenderedReportState.dateFingerprint===renderState.dateFingerprint &&
       lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
       lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
       lastRenderedReportState.year===renderState.year && lastRenderedReportState.performance===renderState.performance &&
@@ -339,7 +337,7 @@
       matchedProductCache.set(name,matched);
       return matched;
     };
-    const datedRows=datedRowsCache.fingerprint===dateFingerprint?datedRowsCache.value:(datedRowsCache={fingerprint:dateFingerprint,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
+    const datedRows=datedRowsCache.rows===allRows?datedRowsCache.value:(datedRowsCache={rows:allRows,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
     const validDates=datedRows.filter(r=>r._reportDate);
     // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
     const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
