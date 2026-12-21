@@ -1509,8 +1509,15 @@
     panel.innerHTML='';
     const header=document.createElement('div');header.className='mb-1 flex items-center justify-between gap-2';
     const heading=document.createElement('strong');heading.className='text-xs text-white';heading.textContent='Rekomendasi Produksi';
+    const controls=document.createElement('div');controls.className='flex shrink-0 items-center gap-2';
     const tag=document.createElement('span');tag.className='text-[9px] text-slate-400';tag.textContent='Data '+result.referenceDate;
-    header.append(heading,tag);panel.appendChild(header);
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='rounded-md border border-sky-500/40 bg-sky-950/60 px-2 py-1 text-[9px] font-semibold text-sky-200';refresh.textContent='↻ Refresh Analisa';
+    refresh.title='Hitung ulang rekomendasi dari data Laporan dan Catatan terbaru';
+    refresh.addEventListener('click',()=>{
+      refresh.disabled=true;refresh.textContent='Memproses…';
+      requestAnimationFrame(()=>renderAffiliateRecommendations(section||host));
+    });
+    controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
     if(result.trap){
       const trap=document.createElement('div');trap.className='mb-1 text-[10px] text-rose-300';
       trap.textContent='⚠ '+result.trap.note.name+': batal '+result.trap.cancelled+' · retur '+result.trap.returned;
