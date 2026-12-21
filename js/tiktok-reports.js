@@ -277,13 +277,15 @@
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
   function latestImportLabel(report){
-    const raw=report?.importedAtISO||report?.importedAt||'';
-    let d=raw?new Date(raw):null;
-    if(!d||Number.isNaN(d.getTime())){
-      const m=String(raw).match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
-      if(m)d=new Date(Number(m[3]),Number(m[2])-1,Number(m[1]));
+    // Label "Impor terbaru" menunjukkan tanggal pesanan paling akhir di dalam
+    // file sumber, bukan tanggal/jam file diimpor ke aplikasi.
+    let latest=null;
+    for(const row of (Array.isArray(report?.rows)?report.rows:[])){
+      const d=parseReportDate(row?.orderDate);
+      if(d&&(!latest||d>latest))latest=d;
     }
-    return d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'Tanggal impor tidak tersedia';
+    if(!latest)return 'Tanggal pesanan tidak tersedia di file';
+    return latest.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'});
   }
   function setReportPeriod(period){reportPeriod=period;if(!reportSpecificDate){const d=parseReportDate(currentReport()?.rows?.slice().sort((a,b)=>String(b.orderDate).localeCompare(String(a.orderDate)))[0]?.orderDate)||new Date();reportSpecificDate=dateKey(d);}render();}
   function setReportSpecificDate(value){if(value){reportSpecificDate=value;reportPeriod='specific';}render();}
