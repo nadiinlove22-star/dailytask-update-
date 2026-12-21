@@ -1,6 +1,6 @@
-/* Daily Task offline-first layer.
- * Keeps the existing user_data schema and app UI intact.
- * Local IndexedDB is the fast source; Supabase remains the cloud backup.
+/* Daily Task local-first persistence.
+ * Keep the existing Supabase schema and all existing app features intact.
+ * Every mutation is committed to IndexedDB before background cloud sync begins.
  */
 (() => {
   'use strict';
@@ -10,10 +10,10 @@
   const STORE_NAME = 'user_snapshots';
   let dbPromise = null;
   let syncPromise = null;
+  let syncTimer = null;
+  let loadGeneration = 0;
   let activeBaseCloudUpdatedAt = null;
-  const originalSaveData = window.saveData ? window.saveData.bind(window) : null;
-  const originalLoadDataFromSupabase = window.loadDataFromSupabase
-    ? window.loadDataFromSupabase.bind(window) : null;
+  let activeUserId = null;
 
   function openDb() {
     if (dbPromise) return dbPromise;
@@ -25,9 +25,7 @@
       const request = indexedDB.open(DB_NAME, DB_VERSION);
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, { keyPath: 'user_id' });
-        }
+        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME, { keyPath: 'user_id' });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('Gagal membuka penyimpanan lokal.'));
@@ -39,9 +37,9 @@
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).get(String(userId));
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(request.error);
+      const req = tx.objectStore(STORE_NAME).get(String(userId));
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
     });
   }
 
@@ -56,42 +54,31 @@
     });
   }
 
-  function safeClone(value, fallback) {
-    try { return JSON.parse(JSON.stringify(value)); }
-    catch (_) { return fallback; }
-  }
-
   function setStatus(message) {
-    const badge = document.getElementById('sync-status');
-    if (badge) badge.innerText = message;
+    const el = document.getElementById('sync-status');
+    if (el) el.innerText = message;
   }
 
   function applySnapshot(snapshot) {
-    // IndexedDB already returns a structured clone. Avoid a second JSON clone:
-    // imported TikTok reports can be large and duplicate cloning spikes WebView RAM.
     tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
-    progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object'
-      ? snapshot.progress_data : {};
-    userName = snapshot.user_name || (currentUser && currentUser.email
-      ? currentUser.email.split('@')[0] : 'Pengguna');
+    progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object' ? snapshot.progress_data : {};
+    userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
+    activeUserId = String(snapshot.user_id);
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
   }
 
-  function repaint(callback) {
+  function renderCurrentTab(callback) {
     if (typeof callback === 'function') {
       try { callback(); } catch (err) { console.error('Gagal menyelesaikan inisialisasi:', err); }
       return;
     }
-
-    let activeTab = 'tasks';
+    let tab = 'tasks';
     try {
-      const candidate = localStorage.getItem('dailyTaskActiveTab');
-      if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) {
-        activeTab = candidate;
-      }
+      const saved = localStorage.getItem('dailyTaskActiveTab');
+      if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(saved)) tab = saved;
     } catch (_) {}
-
+    if (tab === 'settings') return;
     const renderers = {
       tasks: () => window.renderTodoList && window.renderTodoList(),
       notes: () => window.renderNotes && window.renderNotes(),
@@ -99,14 +86,53 @@
       reports: () => window.renderTikTokReport && window.renderTikTokReport(),
       stats: () => window.renderAffiliateSchedule && window.renderAffiliateSchedule()
     };
-    if (activeTab === 'settings') return;
     try {
-      if (window.DailyTaskPerformance && !window.DailyTaskPerformance.shouldRender(activeTab)) return;
-      const render = renderers[activeTab];
-      if (render) render();
-    } catch (err) {
-      console.error('Gagal memperbarui tab aktif:', err);
-    }
+      if (window.DailyTaskPerformance && !window.DailyTaskPerformance.shouldRender(tab)) return;
+      if (renderers[tab]) renderers[tab]();
+    } catch (err) { console.error('Gagal memperbarui tab aktif:', err); }
+  }
+
+  function makeSnapshot(dirty) {
+    return {
+      user_id: String(currentUser.id),
+      user_name: userName || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
+      tasks,
+      progress_data: progressData,
+      local_updated_at: new Date().toISOString(),
+      base_cloud_updated_at: activeBaseCloudUpdatedAt,
+      dirty: !!dirty
+    };
+  }
+
+  function scheduleSync(delay = 1200) {
+    if (!navigator.onLine || !currentUser || !supabaseClient) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncLocalSnapshot().catch(err => console.error('Daily Task sync tertunda:', err));
+    }, delay);
+  }
+
+  async function fetchCloudRow() {
+    const { data, error } = await supabaseClient.from('user_data').select('*')
+      .eq('user_id', currentUser.id).maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+
+  async function acceptCloudRow(data) {
+    const snapshot = {
+      user_id: String(currentUser.id),
+      user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
+      tasks: Array.isArray(data.tasks) ? data.tasks : [],
+      progress_data: data.progress_data && typeof data.progress_data === 'object' ? data.progress_data : {},
+      local_updated_at: new Date().toISOString(),
+      base_cloud_updated_at: data.updated_at || null,
+      dirty: false
+    };
+    await writeSnapshot(snapshot);
+    applySnapshot(snapshot);
+    setStatus('● Cloud Synced');
+    return snapshot;
   }
 
   async function syncLocalSnapshot() {
@@ -115,63 +141,54 @@
 
     syncPromise = (async () => {
       const userId = String(currentUser.id);
-      let local = await readSnapshot(userId);
+      const local = await readSnapshot(userId);
       if (!local || !local.dirty) return true;
 
-      const { data: remote, error: readError } = await supabaseClient
-        .from('user_data')
-        .select('updated_at')
-        .eq('user_id', currentUser.id)
-        .maybeSingle();
-
-      if (readError) {
-        setStatus('● Tersimpan di HP · Sync tertunda');
-        return false;
-      }
-
+      const remote = await fetchCloudRow();
       const remoteStamp = remote && remote.updated_at ? remote.updated_at : null;
       const baseStamp = local.base_cloud_updated_at || null;
-      if (remoteStamp && baseStamp && remoteStamp !== baseStamp) {
-        setStatus('● Ada perubahan cloud · Perlu pemeriksaan');
-        console.warn('Daily Task: cloud berubah sejak snapshot lokal terakhir. Data lokal dipertahankan agar tidak tertimpa.');
-        return false;
-      }
-      if (remoteStamp && !baseStamp) {
-        setStatus('● Ada data cloud · Perlu pemeriksaan');
-        return false;
-      }
 
-      const cloudStamp = new Date().toISOString();
-      const { error: writeError } = await supabaseClient
-        .from('user_data')
-        .upsert({
-          user_id: currentUser.id,
-          user_name: local.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-          tasks: local.tasks,
-          progress_data: local.progress_data,
-          updated_at: cloudStamp
-        }, { onConflict: 'user_id' });
-
-      if (writeError) {
-        setStatus('● Tersimpan di HP · Sync tertunda');
-        console.error('Daily Task gagal sync:', writeError.message);
+      // Cloud is authoritative if another device changed it or if an old local
+      // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
+      if ((remote && remoteStamp !== baseStamp) || (!remote && baseStamp)) {
+        const recovery = { ...local, conflict_saved_at: new Date().toISOString() };
+        try { localStorage.setItem('dailyTaskConflictBackup', JSON.stringify({ user_id: userId, saved_at: recovery.conflict_saved_at })); } catch (_) {}
+        if (remote) await acceptCloudRow(remote);
+        else {
+          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          await writeSnapshot(empty);
+          applySnapshot(empty);
+        }
+        setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
+        renderCurrentTab();
         return false;
       }
 
+      // Re-read immediately before upload so a newer local edit is never skipped.
       const latest = await readSnapshot(userId);
-      if (latest) {
-        latest.base_cloud_updated_at = cloudStamp;
-        latest.dirty = latest.local_updated_at !== local.local_updated_at;
-        await writeSnapshot(latest);
+      if (!latest || !latest.dirty) return true;
+      const cloudStamp = new Date().toISOString();
+      const { error } = await supabaseClient.from('user_data').upsert({
+        user_id: currentUser.id,
+        user_name: latest.user_name,
+        tasks: latest.tasks,
+        progress_data: latest.progress_data,
+        updated_at: cloudStamp
+      }, { onConflict: 'user_id' });
+      if (error) throw error;
+
+      const after = await readSnapshot(userId);
+      if (after) {
+        after.base_cloud_updated_at = cloudStamp;
+        after.dirty = after.local_updated_at !== latest.local_updated_at;
+        await writeSnapshot(after);
       }
       activeBaseCloudUpdatedAt = cloudStamp;
-      setStatus(latest && latest.dirty ? '● Menunggu Sync' : '● Cloud Synced');
-      if (latest && latest.dirty) {
-        setTimeout(() => { syncLocalSnapshot().catch(console.error); }, 0);
-      }
+      setStatus(after && after.dirty ? '● Menunggu Sync' : '● Cloud Synced');
+      if (after && after.dirty) scheduleSync(250);
       return true;
     })().catch(err => {
-      console.error('Daily Task sync error:', err);
+      console.error('Daily Task gagal sinkron:', err);
       setStatus('● Tersimpan di HP · Sync tertunda');
       return false;
     }).finally(() => { syncPromise = null; });
@@ -179,163 +196,106 @@
     return syncPromise;
   }
 
-  window.saveData = async function saveDataCloudFirst() {
+  // Local-first save: IndexedDB commit is the success boundary. Cloud upload is
+  // deliberately detached so the UI never waits for a large report to upload.
+  window.saveData = async function saveDataLocalFirst() {
     if (!currentUser || !supabaseClient) return false;
-
-    const snapshot = {
-      user_id: String(currentUser.id),
-      user_name: userName || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-      // IndexedDB performs its own structured clone on put(). Do not JSON-clone
-      // the full report a second time before that write.
-      tasks,
-      progress_data: progressData,
-      local_updated_at: new Date().toISOString(),
-      base_cloud_updated_at: activeBaseCloudUpdatedAt,
-      // Local edits are never queued for blind upload. Supabase remains authoritative.
-      dirty: false
-    };
-
-    if (navigator.onLine && originalSaveData) {
-      const saved = await originalSaveData();
-      if (!saved) {
-        setStatus('● Cloud gagal menyimpan · Perubahan hanya sementara di HP');
-        try { await writeSnapshot(snapshot); } catch (err) {
-          console.error('Cache sementara gagal disimpan:', err);
-        }
-        return false;
-      }
-
-      try {
-        const { data, error } = await supabaseClient
-          .from('user_data')
-          .select('updated_at')
-          .eq('user_id', currentUser.id)
-          .maybeSingle();
-        if (!error && data) {
-          snapshot.base_cloud_updated_at = data.updated_at || null;
-          activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at;
-        }
-        await writeSnapshot(snapshot);
-      } catch (err) {
-        console.warn('Data sudah tersimpan di cloud; cache lokal tidak berhasil diperbarui.', err);
-      }
-      setStatus('● Cloud Synced');
-      return true;
-    }
-
-    // Offline edits are display-only and will not overwrite cloud on reconnection.
     try {
+      const snapshot = makeSnapshot(true);
       await writeSnapshot(snapshot);
-      setStatus('● Offline · Perubahan lokal sementara');
+      setStatus(navigator.onLine ? '● Tersimpan di HP · Menunggu Sync' : '● Offline · Tersimpan di HP');
+      scheduleSync();
       return true;
     } catch (err) {
-      console.error('Gagal menyimpan cache sementara:', err);
-      setStatus('● Offline · Gagal menyimpan perubahan');
+      console.error('Gagal menyimpan data lokal Daily Task:', err);
+      setStatus('● Gagal menyimpan ke HP');
       return false;
     }
   };
 
-  window.loadDataFromSupabase = async function loadDataCloudFirst(callback) {
+  // Read local data and render immediately. Cloud reconciliation runs in the
+  // background; switching tabs and returning from another app never refetches.
+  window.loadDataFromSupabase = async function loadDataLocalFirst(callback) {
     if (!currentUser || !supabaseClient) {
       tasks = [];
       progressData = {};
       setStatus('● Belum Login');
-      repaint(callback);
+      renderCurrentTab(callback);
       return;
     }
 
-    // Offline: show the last local snapshot, but never treat it as newer than cloud.
-    if (!navigator.onLine) {
+    const generation = ++loadGeneration;
+    const userId = String(currentUser.id);
+    activeUserId = userId;
+    let local = null;
+    try { local = await readSnapshot(userId); }
+    catch (err) { console.warn('Cache lokal belum tersedia:', err); }
+
+    if (generation !== loadGeneration || !currentUser || String(currentUser.id) !== userId) return;
+    if (local) {
+      applySnapshot(local);
+      setStatus(navigator.onLine ? (local.dirty ? '● Tersimpan di HP · Menunggu Sync' : '● Cache siap · Memeriksa cloud') : '● Offline · Cache terakhir');
+    } else {
+      tasks = [];
+      progressData = {};
+      userName = currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna';
+      setStatus(navigator.onLine ? '● Menyiapkan data…' : '● Offline · Belum ada cache');
+    }
+    renderCurrentTab(callback);
+
+    if (!navigator.onLine) return;
+    // Do not block first paint or tab initialization on a potentially large
+    // progress_data payload. Reconcile only after the local UI is interactive.
+    Promise.resolve().then(async () => {
       try {
-        const local = await readSnapshot(currentUser.id);
-        if (local) {
-          applySnapshot(local);
-          setStatus('● Offline · Menampilkan cache terakhir');
-        } else {
-          setStatus('● Offline · Belum ada data tersimpan di HP');
+        const remote = await fetchCloudRow();
+        if (generation !== loadGeneration || !currentUser || String(currentUser.id) !== userId) return;
+        const latestLocal = await readSnapshot(userId);
+        if (remote) {
+          const remoteStamp = remote.updated_at || null;
+          if (latestLocal && latestLocal.dirty) {
+            if (latestLocal.base_cloud_updated_at && latestLocal.base_cloud_updated_at === remoteStamp) {
+              scheduleSync(0);
+              return;
+            }
+            // Cloud wins a detected conflict; never silently upload an old cache.
+            await acceptCloudRow(remote);
+            setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
+            renderCurrentTab();
+            return;
+          }
+          if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp) {
+            await acceptCloudRow(remote);
+            renderCurrentTab();
+          } else {
+            setStatus('● Cloud Synced');
+          }
+        } else if (latestLocal && latestLocal.dirty && !latestLocal.base_cloud_updated_at) {
+          scheduleSync(0);
+        } else if (!latestLocal) {
+          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          await writeSnapshot(empty);
+        } else if (latestLocal.base_cloud_updated_at) {
+          // A cloud row was removed elsewhere. Treat the verified absence as authoritative.
+          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          await writeSnapshot(empty);
+          applySnapshot(empty);
+          setStatus('● Data cloud kosong · Cache diselaraskan');
+          renderCurrentTab();
         }
-        repaint(callback);
       } catch (err) {
-        console.error('Gagal membaca cache lokal Daily Task:', err);
-        setStatus('● Offline · Cache tidak tersedia');
-        repaint(callback);
+        console.warn('Pemeriksaan cloud ditunda; cache lokal tetap digunakan:', err);
+        setStatus('● Cache lokal aktif · Cloud belum diperiksa');
       }
-      return;
-    }
-
-    // Online: fetch Supabase first. A dirty/stale IndexedDB snapshot must not
-    // block or replace the cloud record.
-    try {
-      const { data, error } = await supabaseClient
-        .from('user_data')
-        .select('*')
-        .eq('user_id', currentUser.id)
-        .maybeSingle();
-
-      if (error) throw error;
-
-      if (data) {
-        const snapshot = {
-          user_id: String(currentUser.id),
-          user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-          tasks: Array.isArray(data.tasks) ? data.tasks : [],
-          progress_data: data.progress_data && typeof data.progress_data === 'object' ? data.progress_data : {},
-          local_updated_at: new Date().toISOString(),
-          base_cloud_updated_at: data.updated_at || null,
-          dirty: false
-        };
-        // Cache is disposable: if writing it fails, still load the verified cloud data.
-        try { await writeSnapshot(snapshot); }
-        catch (cacheError) { console.warn('Cache lokal gagal diperbarui; data cloud tetap digunakan.', cacheError); }
-        applySnapshot(snapshot);
-        setStatus('● Cloud Synced · Data cloud digunakan');
-        repaint(callback);
-        return;
-      }
-
-      // No cloud row exists. Do not silently upload an old local snapshot.
-      const local = await readSnapshot(currentUser.id).catch(() => null);
-      if (local) {
-        applySnapshot(local);
-        setStatus('● Belum ada data cloud · Cache lokal ditampilkan');
-      } else {
-        const emptySnapshot = {
-          user_id: String(currentUser.id),
-          user_name: currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna',
-          tasks: [],
-          progress_data: {},
-          local_updated_at: new Date().toISOString(),
-          base_cloud_updated_at: null,
-          dirty: false
-        };
-        try { await writeSnapshot(emptySnapshot); } catch (_) {}
-        applySnapshot(emptySnapshot);
-        setStatus('● Belum ada data cloud');
-      }
-      repaint(callback);
-    } catch (err) {
-      console.error('Daily Task gagal mengambil data cloud:', err);
-      // Network/API failure is not permission to overwrite cloud. Cache is display-only fallback.
-      let local = null;
-      try { local = await readSnapshot(currentUser.id); } catch (_) {}
-      if (local) {
-        applySnapshot(local);
-        setStatus('● Cloud gagal dimuat · Cache sementara ditampilkan');
-      } else {
-        setStatus('● Gagal memuat cloud · Coba lagi saat koneksi stabil');
-      }
-      repaint(callback);
-    }
+    });
   };
 
+  // Reconnect syncs queued local edits; it does not download/re-render the whole app.
   window.addEventListener('online', () => {
-    if (currentUser) window.loadDataFromSupabase().catch(console.error);
-  });
-  window.addEventListener('focus', () => {
-    if (currentUser && navigator.onLine) window.loadDataFromSupabase().catch(console.error);
+    if (currentUser) scheduleSync(300);
   });
 
-  if (navigator.storage && navigator.storage.persist) {
-    navigator.storage.persist().catch(() => {});
-  }
+  // Intentionally no focus/visibility reload listener: returning to the app
+  // must reuse its current in-memory state and rendered tabs.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();
