@@ -74,6 +74,8 @@
     }
     window.open(safe,'_blank','noopener,noreferrer');
   }
+  // Open a video directly from its exported Content ID using the same native TikTok route as Laporan.
+  window.openTikTokContentById = contentId => openTikTokReportLink(contentTikTokUrl(contentId));
   if(!window.__tiktokReportLinkHandler){
     window.__tiktokReportLinkHandler=true;
     document.addEventListener('click',event=>{
