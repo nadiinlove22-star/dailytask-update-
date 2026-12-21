@@ -276,6 +276,15 @@
     return d?dateKey(d):String(value??'').trim();
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
+  function latestImportLabel(report){
+    const raw=report?.importedAtISO||report?.importedAt||'';
+    let d=raw?new Date(raw):null;
+    if(!d||Number.isNaN(d.getTime())){
+      const m=String(raw).match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})/);
+      if(m)d=new Date(Number(m[3]),Number(m[2])-1,Number(m[1]));
+    }
+    return d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'Tanggal impor tidak tersedia';
+  }
   function setReportPeriod(period){reportPeriod=period;if(!reportSpecificDate){const d=parseReportDate(currentReport()?.rows?.slice().sort((a,b)=>String(b.orderDate).localeCompare(String(a.orderDate)))[0]?.orderDate)||new Date();reportSpecificDate=dateKey(d);}render();}
   function setReportSpecificDate(value){if(value){reportSpecificDate=value;reportPeriod='specific';}render();}
   function setReportDay(value){if(value){reportSpecificDate=value;reportPeriod='day';}render();}
@@ -508,7 +517,7 @@
     const status=(label,n,cls)=>`<span class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] ${cls}">${label} <b class="text-white">${number(n)}</b></span>`;
     host.innerHTML=`
       <section class="rounded-xl border border-slate-800 bg-slate-900/70 px-2 py-1.5">
-        <div class="flex items-center justify-between gap-2"><div class="min-w-0"><p class="text-[11px] font-semibold text-white">Performa · ${rangeLabel}</p><p class="text-[9px] text-slate-500">${number(rows.length)} baris · ${number(uniqueOrders.size)} pesanan</p></div><button type="button" onclick="exportTikTokReportCsv()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-semibold text-slate-300">Ekspor</button></div>
+        <div class="flex items-center justify-between gap-2"><div class="min-w-0"><p class="text-[11px] font-semibold text-white">Performa · ${rangeLabel}</p><p class="text-[9px] text-slate-500">${number(rows.length)} baris · ${number(uniqueOrders.size)} pesanan</p><p class="mt-0.5 text-[9px] text-sky-300">Impor terbaru: ${esc(latestImportLabel(report))}</p></div><button type="button" onclick="exportTikTokReportCsv()" class="rounded-md bg-slate-800 px-2 py-1 text-[9px] font-semibold text-slate-300">Ekspor</button></div>
         <div class="mt-1.5 flex items-center gap-1">
           <button type="button" onclick="setTikTokReportPeriod('day')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='day'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Hari</button>
           <button type="button" onclick="setTikTokReportPeriod('week')" class="rounded-md px-2.5 py-1 text-[9px] font-semibold ${reportPeriod==='week'?'bg-orange-500 text-white':'bg-slate-800 text-slate-300'}">Minggu</button>
@@ -647,7 +656,7 @@
         }else{added++;map.set(k,r);}
       }
       const rows=[...map.values()];
-      progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),headers,rows,sheets:sourceSheets};
+      progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),importedAtISO:new Date().toISOString(),headers,rows,sheets:sourceSheets};
       const saved=typeof saveData==='function'?await saveData():false;
       if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && saved!==true) say('Data terbaca, tetapi sinkronisasi cloud gagal. Periksa koneksi lalu coba impor/simpan lagi.',true);
       else say(`Berhasil membaca ${number(incoming.length)} baris pesanan dari ${number(sourceSheets.length)} sheet. ${number(added)} baru, ${number(updated)} diperbarui; semua kolom dan data sumber disimpan.`);
