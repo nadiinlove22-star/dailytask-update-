@@ -151,8 +151,8 @@
       // Cloud is authoritative if another device changed it or if an old local
       // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
       if ((remote && remoteStamp !== baseStamp) || (!remote && baseStamp)) {
-        const recovery = { ...local, conflict_saved_at: new Date().toISOString() };
-        try { localStorage.setItem('dailyTaskConflictBackup', JSON.stringify({ user_id: userId, saved_at: recovery.conflict_saved_at })); } catch (_) {}
+        const recovery = { ...local, user_id: userId + ':conflict', source_user_id: userId, conflict_saved_at: new Date().toISOString(), dirty: false };
+        try { await writeSnapshot(recovery); } catch (backupError) { console.warn('Cadangan konflik lokal gagal dibuat:', backupError); }
         if (remote) await acceptCloudRow(remote);
         else {
           const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
