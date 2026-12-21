@@ -1517,25 +1517,28 @@
     refresh.style.pointerEvents='auto';
     refresh.style.position='relative';
     refresh.style.zIndex='2';
-    refresh.addEventListener('click',(event)=>{
+    refresh.addEventListener('click',async(event)=>{
       event.preventDefault();
       event.stopPropagation();
       if(refresh.disabled)return;
       refresh.disabled=true;
-      refresh.textContent='Memproses…';
-      const target=section||host;
-      requestAnimationFrame(()=>{
-        try{
-          renderAffiliateRecommendations(target);
-          const updated=$('affiliate-ai-recommendations');
-          const status=updated?.querySelector('span');
-          if(status)status.textContent='Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-        }catch(error){
-          refresh.disabled=false;
-          refresh.textContent='Coba Lagi';
-          refresh.title='Analisa gagal: '+String(error?.message||error);
-        }
-      });
+      refresh.textContent='Memuat…';
+      try{
+        if(typeof window.refreshDailyTaskCloudData!=='function') throw new Error('Fitur refresh cloud belum tersedia.');
+        await window.refreshDailyTaskCloudData();
+        refresh.textContent='Menganalisa…';
+        await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+        renderAffiliateRecommendations(section||host);
+        const updated=$('affiliate-ai-recommendations');
+        const status=updated?.querySelector('span');
+        if(status)status.textContent='Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+      }catch(error){
+        refresh.disabled=false;
+        refresh.textContent='Coba Lagi';
+        refresh.title='Refresh gagal: '+String(error?.message||error);
+        const updated=$('affiliate-ai-recommendations');
+        if(updated){let message=updated.querySelector('[data-refresh-error]');if(!message){message=document.createElement('p');message.dataset.refreshError='1';message.className='mt-1 text-[10px] text-amber-300';updated.appendChild(message);}message.textContent=String(error?.message||error);}
+      }
     },true);
     controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
     if(result.trap){
