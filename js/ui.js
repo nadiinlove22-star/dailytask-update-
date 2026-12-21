@@ -71,7 +71,7 @@ async function handleAuthSubmit(event) {
             try {
                 const candidate = localStorage.getItem('dailyTaskActiveTab');
                 // Jangan pulihkan Laporan otomatis setelah login; renderer laporan berisiko membuat WebView Android crash.
-            if (['tasks', 'notes', 'analysis', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
+            if (['tasks', 'notes', 'analysis', 'reports', 'stats', 'settings'].includes(candidate)) destinationTab = candidate;
             } catch (err) {}
             switchTab(destinationTab);
         });
