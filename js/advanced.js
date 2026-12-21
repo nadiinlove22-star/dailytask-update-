@@ -1348,7 +1348,7 @@
     const mapping=progressData?.__tiktokReportAiMatches?.mapping||{};
     const byId=new Map(notes.map(n=>[String(n.id),n]));
     const stats=new Map(notes.map(n=>[String(n.id),{
-      note:n,paid:new Set(),cancelled:new Set(),returned:new Set(),pending:new Set(),
+      note:n,allOrders:new Set(),paid:new Set(),cancelled:new Set(),returned:new Set(),pending:new Set(),
       units:0,gmv:0,commission:0,commissionKnown:false,rows:0,
       lastOrderDate:'',recent7:0,prior7:0,recent30:0,videoIds:new Map()
     }]));
@@ -1376,6 +1376,7 @@
       const isPaid=!isReturn&&!isCancel&&/paid|settled|complete|completed|dibayar|selesai|berhasil|pesanan diterima/.test(status);
       const isPending=!isReturn&&!isCancel&&!isPaid&&/pending|process|processing|menunggu|belum bayar/.test(status);
       const key=order||rowKey;
+      x.allOrders.add(key);
       if(isPaid){x.paid.add(key);x.units+=Math.max(0,Number(row.quantity)||0);}
       else if(isCancel)x.cancelled.add(key);
       else if(isReturn)x.returned.add(key);
@@ -1408,7 +1409,7 @@
       const x=stats.get(String(note.id));
       const history=(uploads.get(String(note.id))||[]).sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
       const uploadCount=history.length,last=history[history.length-1]||null,age=last?daysSince(last.date):null;
-      const orders=x.paid.size,cancelled=x.cancelled.size,returned=x.returned.size,interest=orders+cancelled+returned;
+      const totalOrders=x.allOrders.size,orders=x.paid.size,cancelled=x.cancelled.size,returned=x.returned.size,interest=orders+cancelled+returned;
       const successPoints=Math.min(35,orders*7);
       const interestPoints=Math.min(25,interest*4);
       const recencyPoints=age===null?6:age<=2?20:age<=7?16:age<=14?12:age<=30?8:4;
@@ -1420,7 +1421,7 @@
       const finalScore=Math.max(0,Math.round((raw*multiplier-penalty)*100)/100);
       const growth=x.recent7-x.prior7;
       const confidence=uploadCount>=6&&orders>=3?'high':uploadCount>=3&&orders>=1?'moderate':'low';
-      return {id:String(note.id),note,orders,units:x.units,cancelled,returned,pending:x.pending.size,interest,
+      return {id:String(note.id),note,totalOrders,orders,units:x.units,cancelled,returned,pending:x.pending.size,interest,
         uploadCount,lastUpload:last?last.date+' '+last.time:'',daysSinceLastUpload:age,
         rawScore:Math.round(raw*100)/100,multiplier,returnPenalty:penalty,finalScore,
         commission:x.commissionKnown?x.commission:null,gmv:x.gmv,commissionKnown:x.commissionKnown,
@@ -1555,7 +1556,7 @@
       const role=document.createElement('span');role.className='shrink-0 rounded bg-emerald-900/50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300';role.textContent=roleLabels[item.role]||item.role;
       top.append(name,role);info.appendChild(top);
       const stats=document.createElement('div');stats.className='mt-0.5 text-[9px] text-slate-400';
-      const parts=[item.orders+' pesanan',item.units+' unit',item.uploadCount+' upload'];
+      const parts=[item.totalOrders+' pesanan · '+item.orders+' selesai',item.units+' unit',item.uploadCount+' upload'];
       if(item.cancelled)parts.push('batal '+item.cancelled);
       if(item.returned)parts.push('retur '+item.returned);
       stats.textContent=parts.join(' · ');info.appendChild(stats);
