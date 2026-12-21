@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-task-shell-v20';
+const CACHE_NAME = 'daily-task-shell-v21';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,7 +29,6 @@ self.addEventListener('install', event => {
       const response = await fetch(request);
       if (response.ok) await cache.put(request, response.clone());
     }));
-    await self.skipWaiting();
   })());
 });
 
@@ -38,7 +37,6 @@ self.addEventListener('activate', event => {
     const keys = await caches.keys();
     await Promise.all(keys.filter(key => key.startsWith('daily-task-shell-') && key !== CACHE_NAME)
       .map(key => caches.delete(key)));
-    await self.clients.claim();
   })());
 });
 
