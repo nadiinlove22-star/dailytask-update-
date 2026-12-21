@@ -1462,8 +1462,7 @@
     const duplicates=rows.length-seenRows.size;if(duplicates>0)audit.push(duplicates+' baris duplikat laporan diabaikan.');
     const noDate=rows.filter(r=>!r.orderDate).length;if(noDate)audit.push(noDate+' baris tidak memiliki tanggal pesanan; tidak dipakai untuk tren 7/30 hari.');
     if(!audit.length)audit.push('Pencocokan dan deduplikasi selesai; status pesanan dihitung terpisah.');
-    const trap=candidates.filter(x=>x.cancelled+x.returned>0).sort((a,b)=>((b.cancelled+b.returned)/Math.max(1,b.interest))-((a.cancelled+a.returned)/Math.max(1,a.interest))||sort(a,b))[0]
-      ||candidates.filter(x=>x.uploadCount>=6&&x.orders===0).sort((a,b)=>b.uploadCount-a.uploadCount)[0]||null;
+    const trap=candidates.filter(x=>x.cancelled+x.returned>0).sort((a,b)=>((b.cancelled+b.returned)/Math.max(1,b.interest))-((a.cancelled+a.returned)/Math.max(1,a.interest))||sort(a,b))[0]||null;
     const blindSpot=rows.some(r=>!r.contentId)?'Sebagian baris penjualan tidak memiliki Content ID. Hubungan penjualan dengan video tertentu belum terverifikasi; jadwal dan tanggal pesanan hanya memberi indikasi waktu.':'Content ID tersedia pada baris penjualan, tetapi tanggal unggah video tidak berasal dari Content ID; atribusi tetap perlu dicocokkan dengan riwayat unggah.';
     return {items:selected.slice(0,5),audit,trap,blindSpot,referenceDate:refDate};
   }
@@ -1541,11 +1540,6 @@
       }
     },true);
     controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
-    if(result.trap){
-      const trap=document.createElement('div');trap.className='mb-1 text-[10px] text-rose-300';
-      trap.textContent='⚠ '+result.trap.note.name+': batal '+result.trap.cancelled+' · retur '+result.trap.returned;
-      panel.appendChild(trap);
-    }
     if(!items.length){
       const empty=document.createElement('p');empty.className='text-[10px] text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan.';panel.appendChild(empty);return;
     }
@@ -1559,17 +1553,11 @@
       const role=document.createElement('span');role.className='shrink-0 rounded bg-emerald-900/50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300';role.textContent=roleLabels[item.role]||item.role;
       top.append(name,role);info.appendChild(top);
       const stats=document.createElement('div');stats.className='mt-0.5 text-[9px] text-slate-400';
-      const parts=[item.totalOrders+' pesanan',item.units+' unit',item.uploadCount+' upload'];
-      if(item.orders)parts.push(item.orders+' selesai');
-      if(item.cancelled)parts.push(item.cancelled+' batal');
-      if(item.returned)parts.push(item.returned+' retur');
-      if(item.pending)parts.push(item.pending+' diproses');
-      if(item.cancelled)parts.push('batal '+item.cancelled);
-      if(item.returned)parts.push('retur '+item.returned);
+      const parts=[item.totalOrders+' pesanan',item.units+' unit',item.uploadCount+' upload',item.orders+' selesai',item.pending+' diproses',item.cancelled+' batal',item.returned+' retur'];
       stats.textContent=parts.join(' · ');info.appendChild(stats);
       if(item.videoIds.length){
-        const video=document.createElement('div');video.className='mt-0.5 truncate text-[9px] text-sky-300';
-        video.textContent='Video terjual: '+item.videoIds.slice(0,1).map(v=>v.id+' ('+v.orders+')').join('');
+        const video=document.createElement('div');video.className='mt-0.5 flex flex-wrap gap-1';
+        item.videoIds.forEach((v,vi)=>{const link=document.createElement('button');link.type='button';link.className='rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300';link.textContent='Video '+(vi+1)+' · '+v.orders+' pesanan';link.title='Lihat pesanan video ini di Laporan';link.addEventListener('click',()=>{if(typeof window.openAffiliateVideoReport==='function')window.openAffiliateVideoReport(v.id);});video.appendChild(link);});
         info.appendChild(video);
       }
       const button=document.createElement('button');button.type='button';button.className='shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[9px] font-bold text-white';button.textContent='Jadwalkan';
