@@ -112,6 +112,7 @@
       raw:row
     };
   }
+  const backfilledReportRows = new WeakSet();
   function currentReport() {
     if (typeof progressData === 'undefined' || !progressData || typeof progressData !== 'object') return null;
     const data=progressData[STORE_KEY];
@@ -126,7 +127,10 @@
       });
     }
     // Backfill product links from preserved source rows for reports imported before this update.
-    data.rows.forEach(row=>{if(!row.productUrl && row.raw) row.productUrl=safeTikTokUrl(val(row.raw,'productUrl'));});
+    if(!backfilledReportRows.has(data.rows)){
+      data.rows.forEach(row=>{if(!row.productUrl && row.raw) row.productUrl=safeTikTokUrl(val(row.raw,'productUrl'));});
+      backfilledReportRows.add(data.rows);
+    }
     return data;
   }
   // Ringkasan penjualan per Catatan; tidak mengaitkan pesanan ke variasi caption tertentu.
@@ -238,6 +242,34 @@
   // Cache tanggal divalidasi dari isi kolom tanggal, bukan hanya identitas array.
   // Ini mencegah laporan tahunan memakai tanggal lama bila baris diperbarui in-place.
   let datedRowsCache = { rows: null, value: null };
+  let reportIndexCache = { rows: null, value: null };
+  function getReportIndex(report, allRows) {
+    if(reportIndexCache.rows===allRows) return reportIndexCache.value;
+    const datedRows=allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}));
+    const validDates=datedRows.filter(r=>r._reportDate);
+    let latestDate=null; const yearsSet=new Set(); const byDate=new Map();
+    const importedDates=[]; const sourceKeySet=new Set(report.headers||[]);
+    const totals={uniqueOrders:new Set(),units:0,gmv:0,earnings:0,statuses:{paid:0,excluded:0,processing:0,waiting:0,other:0}};
+    for(const r of datedRows){
+      for(const k of Object.keys(r.raw||{})) sourceKeySet.add(k);
+      totals.units+=Number(r.quantity)||0; totals.gmv+=Number(r.gmv)||0;
+      if(r.orderId)totals.uniqueOrders.add(r.orderId);
+      const state=statusGroup(r.status); totals.statuses[state]++;
+      if(state==='paid') totals.earnings+=r.finalEarnings||r.actualCommission||r.estimatedCommission;
+      const d=r._reportDate; if(!d)continue;
+      importedDates.push(d); if(!latestDate||d>latestDate)latestDate=d; yearsSet.add(d.getFullYear());
+      const k=dateKey(d); const item=byDate.get(k)||{orders:new Set(),rows:0,earnings:0};
+      item.rows++; if(r.orderId)item.orders.add(r.orderId);
+      if(state==='paid')item.earnings+=r.finalEarnings||r.actualCommission||r.estimatedCommission;
+      byDate.set(k,item);
+    }
+    importedDates.sort((a,b)=>a-b);
+    const sourceKeys=[...sourceKeySet].filter(k=>!/^__source/i.test(k));
+    const value={datedRows,validDates,latestDate,years:[...yearsSet].sort((a,b)=>b-a),byDate,importedDates,sourceKeys,totals,
+      latestLabel:latestDate?latestDate.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'Tanggal pesanan tidak tersedia di file'};
+    reportIndexCache={rows:allRows,value}; datedRowsCache={rows:allRows,value:datedRows};
+    return value;
+  }
   let lastRenderedReportState = null;
   window.toggleTikTokReportPerformance = () => { reportShowPerformance = !reportShowPerformance; render(); };
   function parseReportDate(value) {
@@ -276,7 +308,7 @@
     return d?dateKey(d):String(value??'').trim();
   }
   function dateKey(d){return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):'';}
-  function latestImportLabel(report){
+  function reportIndex.latestLabel{
     // Label "Impor terbaru" menunjukkan tanggal pesanan paling akhir di dalam
     // file sumber, bukan tanggal/jam file diimpor ke aplikasi.
     let latest=null;
@@ -339,21 +371,16 @@
       matchedProductCache.set(name,matched);
       return matched;
     };
-    const datedRows=datedRowsCache.rows===allRows?datedRowsCache.value:(datedRowsCache={rows:allRows,value:allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}))}).value;
-    const validDates=datedRows.filter(r=>r._reportDate);
-    // Acuan periode mengikuti tanggal pesanan terbaru dalam file ekspor.
-    const latestDate=validDates.reduce((latest,r)=>!latest||r._reportDate>latest?r._reportDate:latest,null);
+    const reportIndex=getReportIndex(report,allRows);
+    const {datedRows,validDates,latestDate,years,byDate,importedDates,sourceKeys}=reportIndex;
     if(!reportSpecificDate && latestDate) reportSpecificDate=dateKey(latestDate);
-    const years=[...new Set(validDates.map(r=>r._reportDate.getFullYear()))].sort((a,b)=>b-a);
     if(reportYear===null)reportYear=(latestDate||new Date()).getFullYear();
     if(!years.includes(reportYear)&&years.length)reportYear=years[0];
     // Ringkasan sebaran tanggal per bulan membantu membedakan bulan yang memang
     // tidak ada di data sumber dari tanggal yang salah terbaca/bergeser.
-    const monthlyCoverage=Array.from({length:12},(_,month)=>{
-      const monthRows=validDates.filter(r=>r._reportDate.getFullYear()===reportYear&&r._reportDate.getMonth()===month);
-      const orderIds=new Set(monthRows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
-      return {label:new Date(reportYear,month,1).toLocaleDateString('id-ID',{month:'short'}),orders:orderIds.size,rows:monthRows.length};
-    });
+    const monthlyBuckets=Array.from({length:12},()=>({orders:new Set(),rows:0}));
+    for(const r of validDates){const d=r._reportDate;if(d.getFullYear()!==reportYear)continue;const bucket=monthlyBuckets[d.getMonth()];bucket.rows++;if(r.orderId)bucket.orders.add(String(r.orderId).trim());}
+    const monthlyCoverage=monthlyBuckets.map((b,month)=>({label:new Date(reportYear,month,1).toLocaleDateString('id-ID',{month:'short'}),orders:b.orders.size,rows:b.rows}));
     let from=null,to=null;
     const anchor=(parseReportDate(reportSpecificDate))||latestDate||new Date();
     if(reportPeriod==='day'){from=new Date(anchor);to=new Date(anchor);}
@@ -370,9 +397,7 @@
     const monthDays = new Date(anchor.getFullYear(), anchor.getMonth()+1, 0).getDate();
     const monthOffset = (monthStart.getDay()+6)%7;
     const monthLabel = monthStart.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
-    const byDate = new Map();
-    datedRows.forEach(r=>{if(!r._reportDate)return;const k=dateKey(r._reportDate);const item=byDate.get(k)||{orders:new Set(),rows:0,earnings:0};item.rows++;if(r.orderId)item.orders.add(r.orderId);if(statusGroup(r.status)==='paid')item.earnings+=(r.finalEarnings||r.actualCommission||r.estimatedCommission);byDate.set(k,item);});
-    let calendarHtml='<section class="rounded-xl border border-slate-800 bg-slate-900/70 p-1.5"><div class="mb-1 flex items-center justify-between"><div><p class="text-[11px] font-bold text-white">Kalender performa</p><p class="text-[9px] text-slate-400">'+esc(monthLabel)+' · ketuk tanggal untuk melihat rinciannya</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-[9px] text-slate-300">'+number(monthDays)+' hari</span></div><div class="grid grid-cols-7 gap-1 text-center">';
+        let calendarHtml='<section class="rounded-xl border border-slate-800 bg-slate-900/70 p-1.5"><div class="mb-1 flex items-center justify-between"><div><p class="text-[11px] font-bold text-white">Kalender performa</p><p class="text-[9px] text-slate-400">'+esc(monthLabel)+' · ketuk tanggal untuk melihat rinciannya</p></div><span class="rounded-lg bg-slate-800 px-2 py-1 text-[9px] text-slate-300">'+number(monthDays)+' hari</span></div><div class="grid grid-cols-7 gap-1 text-center">';
     ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].forEach(d=>calendarHtml+='<span class="pb-1 text-[9px] font-semibold text-slate-500">'+d+'</span>');
     for(let i=0;i<monthOffset;i++)calendarHtml+='<span class="min-h-[28px]"></span>';
     for(let day=1;day<=monthDays;day++){const d=new Date(anchor.getFullYear(),anchor.getMonth(),day);const key=dateKey(d);const stat=byDate.get(key);const selected=reportPeriod==='specific'&&reportSpecificDate===key;const active=!!stat;const count=stat?stat.orders.size:0;const value=stat?stat.earnings:0;calendarHtml+='<button type="button" onclick="setTikTokReportDate(\''+key+'\')" class="min-w-0 min-h-[38px] rounded-md border px-1 py-0.5 text-left '+(selected?'border-orange-400 bg-orange-500/15':active?'border-slate-700 bg-slate-800/90':'border-slate-800/70 bg-slate-950/30')+'"><span class="block text-[10px] font-semibold '+(selected?'text-orange-200':'text-slate-300')+'">'+day+'</span><span class="mt-0.5 block text-[8px] '+(count?'text-emerald-300':'text-slate-600')+'">'+(count?number(count)+' order':'—')+'</span><span class="block truncate text-[7px] text-slate-500">'+(value?money(value).replace('Rp','Rp '):'')+'</span></button>';}
@@ -380,8 +405,7 @@
     const paid=rows.filter(r=>statusGroup(r.status)==='paid');
     const uniqueOrders=new Set(rows.map(r=>r.orderId).filter(Boolean));
     const earnings=paid.reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0);
-    const sourceKeys=[...new Set([...(report.headers||[]),...allRows.flatMap(r=>Object.keys(r.raw||{}))])].filter(k=>!/^__source/i.test(k));
-    const sourceKeyObject=Object.fromEntries(sourceKeys.map(k=>[k,'']));
+        const sourceKeyObject=Object.fromEntries(sourceKeys.map(k=>[k,'']));
     const hasSourceField=field=>!!findKey(sourceKeyObject,aliases[field]||[],field);
     const sumField=field=>rows.reduce((sum,r)=>sum+(Number(r[field])||0),0);
     const financialFields=[
@@ -493,8 +517,7 @@
     const captionSamples=scheduleForAI.filter(log=>lifetimeNoteIds.has(String(log.noteId))&&log.caption&&['tiktok','shopee'].includes(String(log.platform||'').toLowerCase()))
       .sort((a,b)=>String(b.uploadedAt||b.copiedAt||'').localeCompare(String(a.uploadedAt||a.copiedAt||'')))
       .slice(0,90).map(log=>({dateKey:String(log.dateKey||''),time:String(log.time||''),platform:String(log.platform||'').toLowerCase(),caption:String(log.caption||'').slice(0,2400),variationIndex:Number.isInteger(log.variationIndex)?log.variationIndex:null}));
-    const importedDates=datedRows.map(r=>r._reportDate).filter(Boolean).sort((a,b)=>a-b);
-    const aiInput={period:'sepanjang masa berdasarkan seluruh laporan yang diimpor; tren periode terpilih: '+rangeLabel+' ('+fromKey+' s.d. '+toKey+')',previousPeriod:previousFromKey+' s.d. '+previousToKey,previousPeriodAvailable:!!(importedDates.length&&importedDates[0]<=previousTo&&importedDates[importedDates.length-1]>=previousFrom),importedCoverage:importedDates.length?{from:dateKey(importedDates[0]),to:dateKey(importedDates[importedDates.length-1])}:null,totals:{rows:allRows.length,uniqueOrders:new Set(allRows.map(r=>r.orderId).filter(Boolean)).size,units:allRows.reduce((s,r)=>s+r.quantity,0),gmv:allRows.reduce((s,r)=>s+r.gmv,0),earnings:datedRows.filter(r=>statusGroup(r.status)==='paid').reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0)},statuses:{paid:allRows.filter(r=>statusGroup(r.status)==='paid').length,processing:allRows.filter(r=>statusGroup(r.status)==='processing').length,waiting:allRows.filter(r=>statusGroup(r.status)==='waiting').length,excluded:allRows.filter(r=>statusGroup(r.status)==='excluded').length,other:allRows.filter(r=>statusGroup(r.status)==='other').length},products:lifetimeProducts,periodProducts:trendProducts,captionSamples};
+        const aiInput={period:'sepanjang masa berdasarkan seluruh laporan yang diimpor; tren periode terpilih: '+rangeLabel+' ('+fromKey+' s.d. '+toKey+')',previousPeriod:previousFromKey+' s.d. '+previousToKey,previousPeriodAvailable:!!(importedDates.length&&importedDates[0]<=previousTo&&importedDates[importedDates.length-1]>=previousFrom),importedCoverage:importedDates.length?{from:dateKey(importedDates[0]),to:dateKey(importedDates[importedDates.length-1])}:null,totals:{rows:allRows.length,uniqueOrders:new Set(allRows.map(r=>r.orderId).filter(Boolean)).size,units:allRows.reduce((s,r)=>s+r.quantity,0),gmv:allRows.reduce((s,r)=>s+r.gmv,0),earnings:datedRows.filter(r=>statusGroup(r.status)==='paid').reduce((s,r)=>s+(r.finalEarnings||r.actualCommission||r.estimatedCommission),0)},statuses:{paid:allRows.filter(r=>statusGroup(r.status)==='paid').length,processing:allRows.filter(r=>statusGroup(r.status)==='processing').length,waiting:allRows.filter(r=>statusGroup(r.status)==='waiting').length,excluded:allRows.filter(r=>statusGroup(r.status)==='excluded').length,other:allRows.filter(r=>statusGroup(r.status)==='other').length},products:lifetimeProducts,periodProducts:trendProducts,captionSamples};
     const aiFingerprint=JSON.stringify(aiInput);
     const aiCache=progressData?.__tiktokReportAiAnalysis;
     const aiReady=aiCache?.fingerprint===aiFingerprint;
