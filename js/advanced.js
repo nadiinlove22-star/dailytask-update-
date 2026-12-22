@@ -1847,6 +1847,7 @@
     notes.forEach((note, index) => {
       const card = document.createElement('section');
       card.className = 'rounded-xl border border-slate-800 bg-slate-900/80 px-2 py-1 flex items-center gap-1.5 shadow-sm';
+      card.dataset.noteId = String(note.id);
       const icon = document.createElement('div');
       icon.className = 'shrink-0 flex items-center justify-center w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-300 text-xs';
       icon.textContent = '🗒️';
@@ -2368,16 +2369,27 @@
           pendingUpload.copiedAt=copiedAtIso;
           pendingUpload.captureStatus='caption_captured';
         }
-        if(typeof saveData==='function') await saveData();
       }
-      // Only a successful Shopee copy moves the note to the bottom.
+      // Reorder immediately after both clipboard writes succeed; never wait for cloud sync or a full list rerender.
+      let orderChanged = false;
       if (platform === 'shopee') {
-        const currentIndex = getNotes().findIndex(n => String(n.id) === String(id));
-        if (currentIndex >= 0 && currentIndex < getNotes().length - 1) {
-          const [copiedNote] = getNotes().splice(currentIndex, 1);
-          getNotes().push(copiedNote);
-          await saveNotes();
+        const notesNow = getNotes();
+        const currentIndex = notesNow.findIndex(n => String(n.id) === String(id));
+        if (currentIndex >= 0 && currentIndex < notesNow.length - 1) {
+          const [copiedNote] = notesNow.splice(currentIndex, 1);
+          notesNow.push(copiedNote);
+          orderChanged = true;
+          const host = $('notes-list');
+          const card = host && Array.from(host.children).find(el => el.dataset && el.dataset.noteId === String(id));
+          if (host && card) host.appendChild(card);
+          else renderNotes();
         }
+      }
+      // Persist caption log and new order together in one background save. Clipboard/toast stay responsive.
+      if (selectedCaption && typeof saveData === 'function') {
+        Promise.resolve().then(() => saveData()).catch(error => console.warn('Gagal menyimpan log salin catatan:', error));
+      } else if (orderChanged && typeof saveData === 'function') {
+        Promise.resolve().then(() => saveData()).catch(error => console.warn('Gagal menyimpan urutan catatan:', error));
       }
       showNotesFeedback(platform === 'shopee' ? 'Link + caption Shopee ' + note.name : note.name, true);
     } catch (_) {
