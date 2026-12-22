@@ -1367,7 +1367,7 @@
       const content=String(row.contentId||'').trim();
       const sku=String(row.sku||'').trim();
       const productId=String(row.productId||'').trim();
-      const rowKey=[order||'no-order',productId||normalize(product),sku,content,String(row.status||'')].join('|');
+      const rowKey=[order||'no-order',productId||normalize(product),sku,content].join('|');
       if(seenRows.has(rowKey))continue; seenRows.add(rowKey);
       x.rows++;
       const status=normalize(row.status);
@@ -2484,4 +2484,36 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
   window.addEventListener('load', () => { init(); renderDashboard(); decorateTaskList(); });
+
+  // Recompute recommendations once each day at 00:15 Asia/Jakarta.
+  // If the app is closed/offline at that time, retry on the next open/online minute.
+  function checkDailyAffiliateRecommendationRefresh() {
+    if (!currentUser || !supabaseClient || !navigator.onLine) return;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
+    const day = parts.year + '-' + parts.month + '-' + parts.day;
+    if (Number(parts.hour) * 60 + Number(parts.minute) < 15) return;
+    const key = 'dailyTaskAffiliateRecommendationRefresh:' + String(currentUser.id) + ':' + day;
+    try { if (localStorage.getItem(key) === '1') return; } catch (_) {}
+    if (window.__dailyAffiliateRefreshRunning) return;
+    window.__dailyAffiliateRefreshRunning = true;
+    Promise.resolve(window.refreshDailyTaskCloudData && window.refreshDailyTaskCloudData())
+      .then(() => {
+        try { localStorage.setItem(key, '1'); } catch (_) {}
+        const tab = document.getElementById('tab-stats');
+        if (tab && !tab.classList.contains('hidden')) {
+          const panel = document.getElementById('affiliate-ai-recommendations');
+          const host = panel?.parentElement;
+          if (host) renderAffiliateRecommendations(host);
+        }
+      })
+      .catch(err => console.warn('Refresh rekomendasi harian tertunda:', err))
+      .finally(() => { window.__dailyAffiliateRefreshRunning = false; });
+  }
+  setInterval(checkDailyAffiliateRecommendationRefresh, 60000);
+  window.addEventListener('online', checkDailyAffiliateRecommendationRefresh);
+  checkDailyAffiliateRecommendationRefresh();
+
 })();
