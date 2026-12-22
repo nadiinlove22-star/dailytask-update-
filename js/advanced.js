@@ -1265,8 +1265,23 @@
         renderNotes();
         return;
       }
+      let cloudSaved=true;
+      if(typeof window.flushDailyTaskSync==='function' && navigator.onLine) {
+        cloudSaved=await window.flushDailyTaskSync();
+      }
+      // Re-read the active map after sync: cloud-priority conflict handling may
+      // have accepted another device's newer version while the request ran.
+      const persistedSelection=affiliateGridProductNoteMap()[assignmentKey]||'';
       const latestNotes=getSortedAffiliateProductNotes();
-      status.textContent=next?'Tersimpan: '+(latestNotes.find(n=>String(n.id)===next)?.name||'Produk'):'Hubungan produk dihapus.';
+      if(String(persistedSelection)!==String(next)) {
+        status.textContent='Pilihan berubah karena data cloud lebih baru. Pilih kembali jika memang ingin menggantinya.';
+      } else if(!cloudSaved && navigator.onLine) {
+        status.textContent='Tersimpan di HP, tetapi sync cloud tertunda. Jangan hapus data aplikasi.';
+      } else if(!navigator.onLine) {
+        status.textContent='Tersimpan di HP · menunggu koneksi untuk sync cloud.';
+      } else {
+        status.textContent=next?'Tersimpan di cloud: '+(latestNotes.find(n=>String(n.id)===next)?.name||'Produk'):'Hubungan produk dihapus dan tersinkron.';
+      }
       renderNotes();
       if(typeof renderAnalysisTab==='function') renderAnalysisTab();
     });
