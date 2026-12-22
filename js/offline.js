@@ -15,6 +15,7 @@
   let loadGeneration = 0;
   let activeBaseCloudUpdatedAt = null;
   let activeBaseCloudReportUpdatedAt = null;
+  let activeReportDirty = false;
   let activeUserId = null;
 
   function openDb() {
@@ -115,6 +116,7 @@
     userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
     activeBaseCloudReportUpdatedAt = snapshot.base_cloud_report_updated_at || null;
+    activeReportDirty = !!snapshot.report_dirty;
     activeUserId = String(snapshot.user_id);
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
   }
@@ -143,6 +145,8 @@
     } catch (err) { console.error('Gagal memperbarui tab aktif:', err); }
   }
 
+  window.markTikTokReportDirty = function markTikTokReportDirty() { activeReportDirty = true; };
+
   function makeSnapshot(dirty) {
     return {
       user_id: String(currentUser.id),
@@ -153,6 +157,7 @@
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
       base_cloud_report_updated_at: activeBaseCloudReportUpdatedAt,
+      report_dirty: !!activeReportDirty,
       dirty: !!dirty
     };
   }
@@ -190,6 +195,7 @@
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: data.updated_at || null,
       base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
+      report_dirty: false,
       dirty: false
     };
     await writeSnapshot(snapshot);
@@ -233,6 +239,8 @@
             progress_data: {},
             local_updated_at: new Date().toISOString(),
             base_cloud_updated_at: null,
+            base_cloud_report_updated_at: null,
+            report_dirty: false,
             dirty: false
           };
           await writeSnapshot(empty);
@@ -259,17 +267,22 @@
         updated_at: cloudStamp
       }, { onConflict: 'user_id' });
       if (error) throw error;
-      const reportStamp = await syncCloudReport(latest);
+      const reportStamp = latest.report_dirty
+        ? await syncCloudReport(latest)
+        : (latest.base_cloud_report_updated_at || null);
 
       const after = await readSnapshot(userId);
       if (after) {
         after.base_cloud_updated_at = cloudStamp;
         after.base_cloud_report_updated_at = reportStamp;
-        after.dirty = after.local_updated_at !== latest.local_updated_at;
+        const unchangedSinceUpload = after.local_updated_at === latest.local_updated_at;
+        if (unchangedSinceUpload) after.report_dirty = false;
+        after.dirty = !unchangedSinceUpload;
         await writeSnapshot(after);
       }
       activeBaseCloudUpdatedAt = cloudStamp;
       activeBaseCloudReportUpdatedAt = reportStamp;
+      if (!after || after.local_updated_at === latest.local_updated_at) activeReportDirty = false;
       setStatus(after && after.dirty ? '● Menunggu Sync' : '● Cloud Synced');
       if (after && after.dirty) scheduleSync(250);
       return true;
@@ -371,6 +384,7 @@
       userName = currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna';
       activeBaseCloudUpdatedAt = null;
       activeBaseCloudReportUpdatedAt = null;
+      activeReportDirty = false;
       activeUserId = userId;
       setStatus(navigator.onLine ? '● Menyiapkan data…' : '● Offline · Belum ada cache');
     }
@@ -409,7 +423,7 @@
         } else if (latestLocal && latestLocal.dirty && !latestLocal.base_cloud_updated_at) {
           scheduleSync(0);
         } else if (!latestLocal) {
-          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, base_cloud_report_updated_at: null, report_dirty: false, dirty: false };
           await writeSnapshot(empty);
         } else if (latestLocal.base_cloud_updated_at) {
           // A cloud row was removed elsewhere. Preserve the local version, then honor cloud absence.
