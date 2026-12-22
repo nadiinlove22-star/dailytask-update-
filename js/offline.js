@@ -351,6 +351,15 @@
     return { updated, updatedAt: remoteStamp, payloadChanged };
   };
 
+  // Force a cloud sync for critical user selections that must survive app restart.
+  // Local-first data remains safe if offline; callers can show a pending-sync status.
+  window.flushDailyTaskSync = async function flushDailyTaskSync() {
+    if (!currentUser || !supabaseClient || !navigator.onLine) return false;
+    clearTimeout(syncTimer);
+    syncRequested = false;
+    return await syncLocalSnapshot();
+  };
+
   // Local-first save: IndexedDB commit is the success boundary. Cloud upload is
   // deliberately detached so the UI never waits for a large report to upload.
   window.saveData = async function saveDataLocalFirst() {
