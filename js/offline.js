@@ -105,7 +105,7 @@
     };
   }
 
-  function scheduleSync(delay = 1200) {
+  function scheduleSync(delay = 600) {
     if (!navigator.onLine || !currentUser || !supabaseClient) return;
     syncRequested = true;
     clearTimeout(syncTimer);
