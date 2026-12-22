@@ -119,8 +119,8 @@ function safeTikTok(value: unknown, productName: string, keywords: unknown) {
     ...generatedTags,
     makeTikTokHashtag(productName),
     ...(Array.isArray(keywords) ? keywords.map(makeTikTokHashtag) : []),
-    ...body.split(/[\\s,;|]+/).map(makeTikTokHashtag),
-    ...productName.split(/[\\s,;|]+/).map(makeTikTokHashtag)
+    ...body.split(/[\s,;|]+/).map(makeTikTokHashtag),
+    ...productName.split(/[\s,;|]+/).map(makeTikTokHashtag)
   ];
   const tags: string[] = [];
   for (const candidate of candidates) {
