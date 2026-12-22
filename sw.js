@@ -1,14 +1,14 @@
-const CACHE_NAME = 'daily-task-shell-v21';
+const CACHE_NAME = 'daily-task-shell-v22';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './js/config.js?v=20261103-04',
   './js/storage.js?v=20261220-03',
-  './js/offline.js?v=20261222-09',
-  './js/ui.js?v=20261222-02',
-  './js/advanced.js?v=20261222-04',
-  './js/tiktok-reports.js?v=20261222-08',
+  './js/offline.js?v=20261223-04',
+  './js/ui.js?v=20261223-01',
+  './js/advanced.js?v=20261223-04',
+  './js/tiktok-reports.js?v=20261223-04',
   './js/performance.js?v=20261220-03',
   './js/app.js?v=20261220-04'
 ];
@@ -60,7 +60,7 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(request, { ignoreSearch: isAppOrigin });
+    const cached = await cache.match(request);
     if (cached) {
       // Best-effort refresh; cached content is returned immediately for offline startup.
       fetch(request).then(response => cacheResponse(request, response)).catch(() => {});
