@@ -369,6 +369,9 @@
       tasks = [];
       progressData = {};
       userName = currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna';
+      activeBaseCloudUpdatedAt = null;
+      activeBaseCloudReportUpdatedAt = null;
+      activeUserId = userId;
       setStatus(navigator.onLine ? '● Menyiapkan data…' : '● Offline · Belum ada cache');
     }
     renderCurrentTab(callback);
