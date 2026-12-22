@@ -1124,11 +1124,21 @@ function switchTab(tabName) {
         window.__dailyTaskReportRenderTicket = (window.__dailyTaskReportRenderTicket || 0) + 1;
     }
 
+    // Render the heavy Jadwal view after the tab is visible. Cancel a queued
+    // render if the user switches away before the next frame.
+    const scheduleTicket = (window.__dailyTaskScheduleRenderTicket || 0) + 1;
+    window.__dailyTaskScheduleRenderTicket = scheduleTicket;
     if (tabName === 'stats' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
-        try {
-            if (typeof window.renderAffiliateSchedule === 'function') window.renderAffiliateSchedule();
-            else throw new Error('Fungsi renderAffiliateSchedule tidak termuat');
-        } catch (err) { showTabRenderError('Jadwal', err, 'affiliate-grid-body'); }
+        const renderScheduleWhenVisible = () => {
+            if (scheduleTicket !== window.__dailyTaskScheduleRenderTicket || !targetTab || targetTab.classList.contains('hidden')) return;
+            if (window.DailyTaskPerformance && !window.DailyTaskPerformance.shouldRender(tabName)) return;
+            try {
+                if (typeof window.renderAffiliateSchedule === 'function') window.renderAffiliateSchedule();
+                else throw new Error('Fungsi renderAffiliateSchedule tidak termuat');
+            } catch (err) { showTabRenderError('Jadwal', err, 'affiliate-grid-body'); }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(renderScheduleWhenVisible);
+        else setTimeout(renderScheduleWhenVisible, 0);
     }
 }
 
