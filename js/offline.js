@@ -71,6 +71,22 @@
     delete clean[TIKTOK_REPORT_KEY];
     return clean;
   }
+  // Lightweight version check for ordinary saves: do not download the
+  // potentially large TikTok report unless a real cloud conflict is detected.
+  async function fetchCloudMetaRow() {
+    const { data, error } = await supabaseClient.from('user_data')
+      .select('user_id,user_name,updated_at')
+      .eq('user_id', currentUser.id).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const { data: reportMeta, error: reportError } = await supabaseClient
+      .from('tiktok_affiliate_reports').select('updated_at')
+      .eq('user_id', currentUser.id).maybeSingle();
+    if (reportError) throw reportError;
+    data.tiktok_report_updated_at = reportMeta?.updated_at || null;
+    return data;
+  }
+
   async function fetchCloudRow() {
     const { data, error } = await supabaseClient.from('user_data').select('*')
       .eq('user_id', currentUser.id).maybeSingle();
@@ -218,19 +234,18 @@
       const local = await readSnapshot(userId);
       if (!local || !local.dirty) return true;
 
-      const remote = await fetchCloudRow();
-      const remoteStamp = remote && remote.updated_at ? remote.updated_at : null;
+      const remoteMeta = await fetchCloudMetaRow();
+      const remoteStamp = remoteMeta && remoteMeta.updated_at ? remoteMeta.updated_at : null;
       const baseStamp = local.base_cloud_updated_at || null;
-      const remoteReportStamp = remote?.tiktok_report_updated_at || null;
+      const remoteReportStamp = remoteMeta?.tiktok_report_updated_at || null;
       const baseReportStamp = local.base_cloud_report_updated_at || null;
 
       // Cloud is authoritative if another device changed it or if an old local
       // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
-      const reportPayloadChanged = remote && JSON.stringify(remote.tiktok_report || null) !== JSON.stringify(reportFromSnapshot(local) || null);
-      const reportVersionConflict = remoteReportStamp !== baseReportStamp && reportPayloadChanged;
-      if ((remote && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) || (!remote && (baseStamp || baseReportStamp))) {
+      const reportVersionConflict = remoteReportStamp !== baseReportStamp;
+      if ((remoteMeta && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) || (!remoteMeta && (baseStamp || baseReportStamp))) {
         await preserveConflictSnapshot(local, userId);
-        if (remote) await acceptCloudRow(remote);
+        if (remoteMeta) await acceptCloudRow(await fetchCloudRow());
         else {
           // The local copy was already preserved above. Cloud absence is
           // authoritative, so keep the existing cloud-priority behavior.
