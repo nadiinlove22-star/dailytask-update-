@@ -14,6 +14,7 @@
   let syncRequested = false;
   let loadGeneration = 0;
   let activeBaseCloudUpdatedAt = null;
+  let activeBaseCloudReportUpdatedAt = null;
   let activeUserId = null;
 
   function openDb() {
@@ -76,7 +77,7 @@
     if (!data) return null;
     const legacyReport = data.progress_data && data.progress_data[TIKTOK_REPORT_KEY] || null;
     const { data: reportRow, error: reportError } = await supabaseClient.from('tiktok_affiliate_reports')
-      .select('report').eq('user_id', currentUser.id).maybeSingle();
+      .select('report,updated_at').eq('user_id', currentUser.id).maybeSingle();
     if (reportError) throw reportError;
     let report = reportRow?.report || legacyReport;
     // One-time, backward-compatible migration from the old progress_data JSON.
@@ -87,18 +88,22 @@
     }
     data.progress_data = cleanProgressData(data.progress_data);
     data.tiktok_report = report;
+    data.tiktok_report_updated_at = reportRow?.updated_at || null;
     return data;
   }
   async function syncCloudReport(snapshot) {
     const report = reportFromSnapshot(snapshot);
     if (report) {
+      const reportStamp = new Date().toISOString();
       const { error } = await supabaseClient.from('tiktok_affiliate_reports').upsert({
-        user_id: currentUser.id, report, updated_at: new Date().toISOString()
+        user_id: currentUser.id, report, updated_at: reportStamp
       }, { onConflict: 'user_id' });
       if (error) throw error;
+      return reportStamp;
     } else {
       const { error } = await supabaseClient.from('tiktok_affiliate_reports').delete().eq('user_id', currentUser.id);
       if (error) throw error;
+      return null;
     }
   }
 
@@ -109,6 +114,7 @@
     if (report) progressData[TIKTOK_REPORT_KEY] = report;
     userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
+    activeBaseCloudReportUpdatedAt = snapshot.base_cloud_report_updated_at || null;
     activeUserId = String(snapshot.user_id);
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
   }
@@ -146,6 +152,7 @@
       tiktok_report: progressData && progressData[TIKTOK_REPORT_KEY] ? progressData[TIKTOK_REPORT_KEY] : null,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
+      base_cloud_report_updated_at: activeBaseCloudReportUpdatedAt,
       dirty: !!dirty
     };
   }
@@ -182,6 +189,7 @@
       tiktok_report: data.tiktok_report || data.progress_data?.[TIKTOK_REPORT_KEY] || null,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: data.updated_at || null,
+      base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
       dirty: false
     };
     await writeSnapshot(snapshot);
@@ -207,10 +215,12 @@
       const remote = await fetchCloudRow();
       const remoteStamp = remote && remote.updated_at ? remote.updated_at : null;
       const baseStamp = local.base_cloud_updated_at || null;
+      const remoteReportStamp = remote?.tiktok_report_updated_at || null;
+      const baseReportStamp = local.base_cloud_report_updated_at || null;
 
       // Cloud is authoritative if another device changed it or if an old local
       // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
-      if ((remote && (!baseStamp || remoteStamp !== baseStamp)) || (!remote && baseStamp)) {
+      if ((remote && (!baseStamp || remoteStamp !== baseStamp || remoteReportStamp !== baseReportStamp)) || (!remote && (baseStamp || baseReportStamp))) {
         await preserveConflictSnapshot(local, userId);
         if (remote) await acceptCloudRow(remote);
         else {
@@ -249,15 +259,17 @@
         updated_at: cloudStamp
       }, { onConflict: 'user_id' });
       if (error) throw error;
-      await syncCloudReport(latest);
+      const reportStamp = await syncCloudReport(latest);
 
       const after = await readSnapshot(userId);
       if (after) {
         after.base_cloud_updated_at = cloudStamp;
+        after.base_cloud_report_updated_at = reportStamp;
         after.dirty = after.local_updated_at !== latest.local_updated_at;
         await writeSnapshot(after);
       }
       activeBaseCloudUpdatedAt = cloudStamp;
+      activeBaseCloudReportUpdatedAt = reportStamp;
       setStatus(after && after.dirty ? '● Menunggu Sync' : '● Cloud Synced');
       if (after && after.dirty) scheduleSync(250);
       return true;
@@ -306,7 +318,9 @@
       tiktok_report: reportFromSnapshot(latestLocal)
     });
     const payloadChanged = !latestLocal || remotePayload !== localPayload;
-    const updated = !latestLocal || remoteStamp !== baseStamp || payloadChanged;
+    const remoteReportStamp = remote.tiktok_report_updated_at || null;
+    const baseReportStamp = latestLocal?.base_cloud_report_updated_at || null;
+    const updated = !latestLocal || remoteStamp !== baseStamp || remoteReportStamp !== baseReportStamp || payloadChanged;
     if (updated) await acceptCloudRow(remote);
     else setStatus('● Cloud Synced · Data terbaru');
     return { updated, updatedAt: remoteStamp, payloadChanged };
@@ -370,7 +384,7 @@
         if (remote) {
           const remoteStamp = remote.updated_at || null;
           if (latestLocal && latestLocal.dirty) {
-            if (latestLocal.base_cloud_updated_at && latestLocal.base_cloud_updated_at === remoteStamp) {
+            if (latestLocal.base_cloud_updated_at && latestLocal.base_cloud_updated_at === remoteStamp && (latestLocal.base_cloud_report_updated_at || null) === (remote.tiktok_report_updated_at || null)) {
               scheduleSync(0);
               return;
             }
@@ -383,7 +397,7 @@
           }
           const cloudPayload = JSON.stringify({ tasks: remote.tasks || [], progress_data: cleanProgressData(remote.progress_data), tiktok_report: remote.tiktok_report || null });
           const localPayload = JSON.stringify({ tasks: latestLocal?.tasks || [], progress_data: cleanProgressData(latestLocal?.progress_data), tiktok_report: reportFromSnapshot(latestLocal) });
-          if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp || cloudPayload !== localPayload) {
+          if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp || (latestLocal.base_cloud_report_updated_at || null) !== (remote.tiktok_report_updated_at || null) || cloudPayload !== localPayload) {
             await acceptCloudRow(remote);
             renderCurrentTab();
           } else {
