@@ -355,9 +355,28 @@
   // Local-first data remains safe if offline; callers can show a pending-sync status.
   window.flushDailyTaskSync = async function flushDailyTaskSync() {
     if (!currentUser || !supabaseClient || !navigator.onLine) return false;
+    const userId = String(currentUser.id);
     clearTimeout(syncTimer);
     syncRequested = false;
-    return await syncLocalSnapshot();
+
+    // An already-running sync may have taken its upload snapshot just before
+    // a critical Jadwal assignment was saved. Wait for it, then drain any
+    // newer dirty snapshot instead of treating the older sync as confirmation.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!currentUser || String(currentUser.id) !== userId || !navigator.onLine) return false;
+      const before = await readSnapshot(userId);
+      if (!before || !before.dirty) return true;
+
+      const synced = await syncLocalSnapshot();
+      const after = await readSnapshot(userId);
+      if (!synced && after && after.dirty) return false;
+      if (!after || !after.dirty) return true;
+
+      // The active upload finished but a newer local mutation remains queued.
+      clearTimeout(syncTimer);
+      syncRequested = false;
+    }
+    return false;
   };
 
   // Local-first save: IndexedDB commit is the success boundary. Cloud upload is
