@@ -249,10 +249,21 @@
     if (latestLocal?.dirty) throw new Error('Ada perubahan lokal yang belum tersinkron.');
     const remoteStamp = remote.updated_at || null;
     const baseStamp = latestLocal?.base_cloud_updated_at || activeBaseCloudUpdatedAt || null;
-    const updated = !latestLocal || remoteStamp !== baseStamp;
+    // Compare the actual payload as well as updated_at. Some older rows or
+    // server-side updates may not advance the timestamp reliably.
+    const remotePayload = JSON.stringify({
+      tasks: Array.isArray(remote.tasks) ? remote.tasks : [],
+      progress_data: remote.progress_data && typeof remote.progress_data === 'object' ? remote.progress_data : {}
+    });
+    const localPayload = JSON.stringify({
+      tasks: Array.isArray(latestLocal?.tasks) ? latestLocal.tasks : [],
+      progress_data: latestLocal?.progress_data && typeof latestLocal.progress_data === 'object' ? latestLocal.progress_data : {}
+    });
+    const payloadChanged = !latestLocal || remotePayload !== localPayload;
+    const updated = !latestLocal || remoteStamp !== baseStamp || payloadChanged;
     if (updated) await acceptCloudRow(remote);
     else setStatus('● Cloud Synced · Data terbaru');
-    return { updated, updatedAt: remoteStamp };
+    return { updated, updatedAt: remoteStamp, payloadChanged };
   };
 
   // Local-first save: IndexedDB commit is the success boundary. Cloud upload is
