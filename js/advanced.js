@@ -1524,13 +1524,13 @@
       refresh.textContent='Memuat…';
       try{
         if(typeof window.refreshDailyTaskCloudData!=='function') throw new Error('Fitur refresh cloud belum tersedia.');
-        await window.refreshDailyTaskCloudData();
+        const cloudRefresh=await window.refreshDailyTaskCloudData();
         refresh.textContent='Menganalisa…';
         await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
         renderAffiliateRecommendations(section||host);
         const updated=$('affiliate-ai-recommendations');
         const status=updated?.querySelector('span');
-        if(status)status.textContent='Diperbarui '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        if(status)status.textContent=(cloudRefresh?.updated?'Data cloud diperbarui · ':'Data cloud tetap sama · ')+'dihitung ulang '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
       }catch(error){
         refresh.disabled=false;
         refresh.textContent='Coba Lagi';
