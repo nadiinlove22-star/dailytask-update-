@@ -1579,7 +1579,10 @@
     ensureAffiliateScheduleSettingsUI();
     const range=$('affiliate-grid-range');
     const section=range?.closest('section')||range?.parentElement||$('affiliate-grid-scroll')?.parentElement;
-    renderAffiliateRecommendations(section);
+    // Recommendation scoring scans imported report rows; defer it until after
+    // the schedule grid is painted so entering Jadwal feels immediate.
+    const recommendationTicket = (window.__affiliateRecommendationRenderTicket || 0) + 1;
+    window.__affiliateRecommendationRenderTicket = recommendationTicket;
     $('affiliate-grid-range').textContent='Riwayat & jadwal 30 hari';
     // Replace the dense timetable with a compact lifetime counter and a navigable monthly calendar.
     let summary=$('affiliate-upload-summary'), calendar=$('affiliate-upload-calendar');
@@ -1789,6 +1792,14 @@
       summary.dataset.bound='1';
     }
     renderCalendar();
+    const renderRecommendationsWhenIdle = () => {
+      if (recommendationTicket !== window.__affiliateRecommendationRenderTicket) return;
+      const scheduleTab = $('tab-stats');
+      if (scheduleTab && scheduleTab.classList.contains('hidden')) return;
+      renderAffiliateRecommendations(section);
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(renderRecommendationsWhenIdle, { timeout: 700 });
+    else setTimeout(renderRecommendationsWhenIdle, 80);
   }
   window.renderAffiliateSchedule=renderAffiliateSchedule;
 
@@ -2435,7 +2446,7 @@
       enhanceSaveFunctions();
     });
     runInitStep('tab analisa', renderAnalysisTab);
-    runInitStep('tab jadwal', renderAffiliateSchedule);
+    // Jadwal is rendered lazily on first visit, not during app startup.
 
     const scheduleDate = $('affiliate-schedule-date');
     if (scheduleDate) {
