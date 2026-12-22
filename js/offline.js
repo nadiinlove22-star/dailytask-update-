@@ -11,6 +11,7 @@
   let dbPromise = null;
   let syncPromise = null;
   let syncTimer = null;
+  let syncRequested = false;
   let loadGeneration = 0;
   let activeBaseCloudUpdatedAt = null;
   let activeUserId = null;
@@ -106,8 +107,10 @@
 
   function scheduleSync(delay = 1200) {
     if (!navigator.onLine || !currentUser || !supabaseClient) return;
+    syncRequested = true;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
+      syncRequested = false;
       syncLocalSnapshot().catch(err => console.error('Daily Task sync tertunda:', err));
     }, delay);
   }
@@ -149,7 +152,12 @@
   }
 
   async function syncLocalSnapshot() {
-    if (syncPromise) return syncPromise;
+    if (syncPromise) {
+      // A save arrived while another upload was running. Queue one more pass
+      // after the active request finishes instead of losing the new dirty state.
+      syncRequested = true;
+      return syncPromise;
+    }
     if (!currentUser || !supabaseClient || !navigator.onLine) return false;
 
     syncPromise = (async () => {
@@ -167,8 +175,17 @@
         await preserveConflictSnapshot(local, userId);
         if (remote) await acceptCloudRow(remote);
         else {
-          await preserveConflictSnapshot(latestLocal, userId);
-          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          // The local copy was already preserved above. Cloud absence is
+          // authoritative, so keep the existing cloud-priority behavior.
+          const empty = {
+            user_id: userId,
+            user_name: local.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
+            tasks: [],
+            progress_data: {},
+            local_updated_at: new Date().toISOString(),
+            base_cloud_updated_at: null,
+            dirty: false
+          };
           await writeSnapshot(empty);
           applySnapshot(empty);
         }
@@ -204,7 +221,12 @@
       console.error('Daily Task gagal sinkron:', err);
       setStatus('● Tersimpan di HP · Sync tertunda');
       return false;
-    }).finally(() => { syncPromise = null; });
+    }).finally(() => {
+      syncPromise = null;
+      // A mutation can land after the upload's final dirty check. Drain the
+      // queued request once the in-flight promise has been released.
+      if (syncRequested && navigator.onLine && currentUser && supabaseClient) scheduleSync(250);
+    });
 
     return syncPromise;
   }
@@ -315,7 +337,8 @@
           await writeSnapshot(empty);
         } else if (latestLocal.base_cloud_updated_at) {
           // A cloud row was removed elsewhere. Preserve the local version, then honor cloud absence.
-          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
+          await preserveConflictSnapshot(latestLocal, userId);
+          const empty = { user_id: userId, user_name: latestLocal.user_name || userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
           await writeSnapshot(empty);
           applySnapshot(empty);
           setStatus('● Data cloud kosong · Cache diselaraskan');
