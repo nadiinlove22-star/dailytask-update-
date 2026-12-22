@@ -719,6 +719,7 @@
       }
       const rows=[...map.values()];
       progressData[STORE_KEY]={version:2,sourceName:file.name,importedAt:new Date().toLocaleString('id-ID'),importedAtISO:new Date().toISOString(),headers,rows,sheets:sourceSheets};
+      if(typeof window.markTikTokReportDirty==='function') window.markTikTokReportDirty();
       say('Menyimpan dan menyinkronkan data…',false,93);
       const saved=typeof saveData==='function'?await saveData():false;
       if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && saved!==true) say('Data terbaca, tetapi sinkronisasi cloud gagal. Periksa koneksi lalu coba impor/simpan lagi.',true);
@@ -744,7 +745,7 @@
     }
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
   }
-  async function clearReport(){if(!currentReport())return;if(!confirm('Hapus seluruh data laporan TikTok yang tersimpan?'))return;delete progressData[STORE_KEY];if(typeof saveData==='function')await saveData();render();}
+  async function clearReport(){if(!currentReport())return;if(!confirm('Hapus seluruh data laporan TikTok yang tersimpan?'))return;delete progressData[STORE_KEY];if(typeof window.markTikTokReportDirty==='function')window.markTikTokReportDirty();if(typeof saveData==='function')await saveData();render();}
   function openFilePicker() {
     const input=$('tiktok-report-file');
     if(!input) {
