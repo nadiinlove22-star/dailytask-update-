@@ -272,7 +272,9 @@
       // Persist the successful main-row baseline before uploading the separate report.
       // If the report request fails, the next retry will not misclassify our own main-row write as a cloud conflict.
       const mainRowSnapshot = await readSnapshot(userId);
-      if (mainRowSnapshot && mainRowSnapshot.local_updated_at === latest.local_updated_at) {
+      if (mainRowSnapshot) {
+        // Even if newer local edits arrived during the request, the cloud base
+        // now represents the uploaded version and must become their new baseline.
         mainRowSnapshot.base_cloud_updated_at = cloudStamp;
         await writeSnapshot(mainRowSnapshot);
       }
