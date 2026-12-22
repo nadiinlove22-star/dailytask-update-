@@ -60,9 +60,53 @@
     if (el) el.innerText = message;
   }
 
+  const TIKTOK_REPORT_KEY = '__tiktokAffiliateReportV1';
+  function reportFromSnapshot(snapshot) {
+    return snapshot?.tiktok_report || snapshot?.progress_data?.[TIKTOK_REPORT_KEY] || null;
+  }
+  function cleanProgressData(value) {
+    const clean = value && typeof value === 'object' ? { ...value } : {};
+    delete clean[TIKTOK_REPORT_KEY];
+    return clean;
+  }
+  async function fetchCloudRow() {
+    const { data, error } = await supabaseClient.from('user_data').select('*')
+      .eq('user_id', currentUser.id).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const legacyReport = data.progress_data && data.progress_data[TIKTOK_REPORT_KEY] || null;
+    const { data: reportRow, error: reportError } = await supabaseClient.from('tiktok_affiliate_reports')
+      .select('report').eq('user_id', currentUser.id).maybeSingle();
+    if (reportError) throw reportError;
+    let report = reportRow?.report || legacyReport;
+    // One-time, backward-compatible migration from the old progress_data JSON.
+    if (!reportRow && legacyReport) {
+      const { error: migrateError } = await supabaseClient.from('tiktok_affiliate_reports')
+        .upsert({ user_id: currentUser.id, report: legacyReport, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      if (migrateError) throw migrateError;
+    }
+    data.progress_data = cleanProgressData(data.progress_data);
+    data.tiktok_report = report;
+    return data;
+  }
+  async function syncCloudReport(snapshot) {
+    const report = reportFromSnapshot(snapshot);
+    if (report) {
+      const { error } = await supabaseClient.from('tiktok_affiliate_reports').upsert({
+        user_id: currentUser.id, report, updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+      if (error) throw error;
+    } else {
+      const { error } = await supabaseClient.from('tiktok_affiliate_reports').delete().eq('user_id', currentUser.id);
+      if (error) throw error;
+    }
+  }
+
   function applySnapshot(snapshot) {
     tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
-    progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object' ? snapshot.progress_data : {};
+    progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object' ? { ...snapshot.progress_data } : {};
+    const report = reportFromSnapshot(snapshot);
+    if (report) progressData[TIKTOK_REPORT_KEY] = report;
     userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
     activeUserId = String(snapshot.user_id);
@@ -98,7 +142,8 @@
       user_id: String(currentUser.id),
       user_name: userName || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
       tasks,
-      progress_data: progressData,
+      progress_data: cleanProgressData(progressData),
+      tiktok_report: progressData && progressData[TIKTOK_REPORT_KEY] ? progressData[TIKTOK_REPORT_KEY] : null,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
       dirty: !!dirty
@@ -115,14 +160,7 @@
     }, delay);
   }
 
-  async function fetchCloudRow() {
-    const { data, error } = await supabaseClient.from('user_data').select('*')
-      .eq('user_id', currentUser.id).maybeSingle();
-    if (error) throw error;
-    return data || null;
-  }
-
-  async function preserveConflictSnapshot(local, userId) {
+    async function preserveConflictSnapshot(local, userId) {
     if (!local) return;
     const recovery = {
       ...local,
@@ -140,7 +178,8 @@
       user_id: String(currentUser.id),
       user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
-      progress_data: data.progress_data && typeof data.progress_data === 'object' ? data.progress_data : {},
+      progress_data: cleanProgressData(data.progress_data),
+      tiktok_report: data.tiktok_report || data.progress_data?.[TIKTOK_REPORT_KEY] || null,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: data.updated_at || null,
       dirty: false
@@ -197,6 +236,10 @@
       // Re-read immediately before upload so a newer local edit is never skipped.
       const latest = await readSnapshot(userId);
       if (!latest || !latest.dirty) return true;
+      // Normalize older local snapshots, then upload the large report separately.
+      latest.tiktok_report = reportFromSnapshot(latest);
+      latest.progress_data = cleanProgressData(latest.progress_data);
+      await writeSnapshot(latest);
       const cloudStamp = new Date().toISOString();
       const { error } = await supabaseClient.from('user_data').upsert({
         user_id: currentUser.id,
@@ -206,6 +249,7 @@
         updated_at: cloudStamp
       }, { onConflict: 'user_id' });
       if (error) throw error;
+      await syncCloudReport(latest);
 
       const after = await readSnapshot(userId);
       if (after) {
@@ -253,11 +297,13 @@
     // server-side updates may not advance the timestamp reliably.
     const remotePayload = JSON.stringify({
       tasks: Array.isArray(remote.tasks) ? remote.tasks : [],
-      progress_data: remote.progress_data && typeof remote.progress_data === 'object' ? remote.progress_data : {}
+      progress_data: cleanProgressData(remote.progress_data),
+      tiktok_report: remote.tiktok_report || null
     });
     const localPayload = JSON.stringify({
       tasks: Array.isArray(latestLocal?.tasks) ? latestLocal.tasks : [],
-      progress_data: latestLocal?.progress_data && typeof latestLocal.progress_data === 'object' ? latestLocal.progress_data : {}
+      progress_data: cleanProgressData(latestLocal?.progress_data),
+      tiktok_report: reportFromSnapshot(latestLocal)
     });
     const payloadChanged = !latestLocal || remotePayload !== localPayload;
     const updated = !latestLocal || remoteStamp !== baseStamp || payloadChanged;
@@ -335,7 +381,9 @@
             renderCurrentTab();
             return;
           }
-          if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp) {
+          const cloudPayload = JSON.stringify({ tasks: remote.tasks || [], progress_data: cleanProgressData(remote.progress_data), tiktok_report: remote.tiktok_report || null });
+          const localPayload = JSON.stringify({ tasks: latestLocal?.tasks || [], progress_data: cleanProgressData(latestLocal?.progress_data), tiktok_report: reportFromSnapshot(latestLocal) });
+          if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp || cloudPayload !== localPayload) {
             await acceptCloudRow(remote);
             renderCurrentTab();
           } else {
