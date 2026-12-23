@@ -2411,22 +2411,12 @@
           else renderNotes();
         }
       }
-      // Commit the new order to local storage first, then wait for cloud sync
-      // when a Shopee copy changed the order. This prevents an older cloud order
-      // from restoring cards to their previous positions after tab/app restart.
+      // Persist locally before confirming the copy. Cloud sync remains queued
+      // in the background by saveData(); never hold the clipboard flow for it.
       let persistenceNotice = '';
       if ((selectedCaption || orderChanged) && typeof saveData === 'function') {
         const locallySaved = await saveData();
-        if (!locallySaved) {
-          persistenceNotice = ' Urutan belum berhasil disimpan.';
-        } else if (orderChanged) {
-          if (navigator.onLine && typeof window.flushDailyTaskSync === 'function') {
-            const cloudSaved = await window.flushDailyTaskSync();
-            if (!cloudSaved) persistenceNotice = ' Urutan tersimpan di HP, tetapi sinkronisasi cloud masih tertunda.';
-          } else {
-            persistenceNotice = ' Urutan tersimpan di HP; menunggu koneksi untuk sinkronisasi cloud.';
-          }
-        }
+        if (!locallySaved) persistenceNotice = ' Urutan belum berhasil disimpan.';
       }
       showNotesFeedback((platform === 'shopee' ? 'Link + caption Shopee ' + note.name : note.name) + persistenceNotice, true);
     } catch (_) {
