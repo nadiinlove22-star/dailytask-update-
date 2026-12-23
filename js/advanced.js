@@ -2411,13 +2411,24 @@
           else renderNotes();
         }
       }
-      // Persist caption log and new order together in one background save. Clipboard/toast stay responsive.
-      if (selectedCaption && typeof saveData === 'function') {
-        Promise.resolve().then(() => saveData()).catch(error => console.warn('Gagal menyimpan log salin catatan:', error));
-      } else if (orderChanged && typeof saveData === 'function') {
-        Promise.resolve().then(() => saveData()).catch(error => console.warn('Gagal menyimpan urutan catatan:', error));
+      // Commit the new order to local storage first, then wait for cloud sync
+      // when a Shopee copy changed the order. This prevents an older cloud order
+      // from restoring cards to their previous positions after tab/app restart.
+      let persistenceNotice = '';
+      if ((selectedCaption || orderChanged) && typeof saveData === 'function') {
+        const locallySaved = await saveData();
+        if (!locallySaved) {
+          persistenceNotice = ' Urutan belum berhasil disimpan.';
+        } else if (orderChanged) {
+          if (navigator.onLine && typeof window.flushDailyTaskSync === 'function') {
+            const cloudSaved = await window.flushDailyTaskSync();
+            if (!cloudSaved) persistenceNotice = ' Urutan tersimpan di HP, tetapi sinkronisasi cloud masih tertunda.';
+          } else {
+            persistenceNotice = ' Urutan tersimpan di HP; menunggu koneksi untuk sinkronisasi cloud.';
+          }
+        }
       }
-      showNotesFeedback(platform === 'shopee' ? 'Link + caption Shopee ' + note.name : note.name, true);
+      showNotesFeedback((platform === 'shopee' ? 'Link + caption Shopee ' + note.name : note.name) + persistenceNotice, true);
     } catch (_) {
       showNotesFeedback('Penyalinan tidak lengkap. Catatan tidak dipindahkan. Coba lagi dan periksa izin clipboard.');
     }
