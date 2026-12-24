@@ -364,9 +364,10 @@
     const remoteReportStamp = remote.tiktok_report_updated_at || null;
     const baseReportStamp = latestLocal?.base_cloud_report_updated_at || null;
     const updated = !latestLocal || remoteStamp !== baseStamp || remoteReportStamp !== baseReportStamp || payloadChanged;
-    if (updated) await acceptCloudRow(remote);
-    else setStatus('● Cloud Synced · Data terbaru');
-    return { updated, updatedAt: remoteStamp, payloadChanged };
+    // Manual refresh is an explicit request for authoritative cloud state.
+    // Always apply the fetched snapshot, even when metadata/payload comparison says unchanged.
+    await acceptCloudRow(remote);
+    return { updated, updatedAt: remoteStamp, payloadChanged, reportRows: Array.isArray(remote.tiktok_report?.rows) ? remote.tiktok_report.rows.length : 0, importedAt: remote.tiktok_report?.importedAt || null };
   };
 
   // Force a cloud sync for critical user selections that must survive app restart.
