@@ -1479,7 +1479,7 @@
     if(!audit.length)audit.push('Pencocokan dan deduplikasi selesai; status pesanan dihitung terpisah.');
     const trap=candidates.filter(x=>x.cancelled+x.returned>0).sort((a,b)=>((b.cancelled+b.returned)/Math.max(1,b.interest))-((a.cancelled+a.returned)/Math.max(1,a.interest))||sort(a,b))[0]||null;
     const blindSpot=rows.some(r=>!r.contentId)?'Sebagian baris penjualan tidak memiliki Content ID. Hubungan penjualan dengan video tertentu belum terverifikasi; jadwal dan tanggal pesanan hanya memberi indikasi waktu.':'Content ID tersedia pada baris penjualan, tetapi tanggal unggah video tidak berasal dari Content ID; atribusi tetap perlu dicocokkan dengan riwayat unggah.';
-    return {items:selected.slice(0,5),audit,trap,blindSpot,referenceDate:refDate};
+    return {items:selected.slice(0,5),audit,trap,blindSpot,referenceDate:refDate,reportRows:rows.length,matchedRows:seenRows.size,unmatchedProducts:unmatched.size,duplicateRows:Math.max(0,rows.length-seenRows.size),productsChecked:candidates.length};
   }
   async function scheduleAffiliateRecommendation(noteId) {
     const note=getNotes().find(n=>String(n.id)===String(noteId));
@@ -1569,9 +1569,14 @@
         await yieldUI();
         const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
         renderAffiliateRecommendations(freshHost,result,{
-          rows:Number(cloudRefresh?.reportRows)||0,
+          rows:Number(cloudRefresh?.reportRows)||result.reportRows||0,
           importedAt:cloudRefresh?.importedAt||'belum ada',
-          cloudChanged:!!cloudRefresh?.updated
+          cloudChanged:!!cloudRefresh?.updated,
+          count:result.items.length,
+          productsChecked:result.productsChecked,
+          matchedRows:result.matchedRows,
+          unmatchedProducts:result.unmatchedProducts,
+          duplicateRows:result.duplicateRows
         });
       }catch(error){
         refresh.disabled=false;
@@ -1586,12 +1591,12 @@
     controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
     if(refreshSummary){
       const summary=document.createElement('div');summary.className='mt-2 rounded-lg border border-emerald-900/60 bg-slate-950/60 p-2';
-      const line=document.createElement('div');line.className='text-[10px] font-semibold text-emerald-300';line.textContent='4/4 · Analisa selesai';
-      const bar=document.createElement('div');bar.className='mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800';
-      const fill=document.createElement('div');fill.className='h-full w-full bg-emerald-400';bar.appendChild(fill);
-      const meta=document.createElement('div');meta.className='mt-1 text-[9px] text-slate-400';
-      meta.textContent=refreshSummary.rows.toLocaleString('id-ID')+' baris · impor '+refreshSummary.importedAt+' · cloud '+(refreshSummary.cloudChanged?'berubah':'terkonfirmasi');
-      summary.append(line,bar,meta);panel.appendChild(summary);
+      const line=document.createElement('div');line.className='text-[10px] font-semibold text-emerald-300';
+      line.textContent=refreshSummary.count+' rekomendasi siap · '+refreshSummary.productsChecked+' produk dinilai';
+      const meta=document.createElement('div');meta.className='mt-1 text-[9px] leading-relaxed text-slate-400';
+      meta.textContent=refreshSummary.rows.toLocaleString('id-ID')+' baris laporan · '+refreshSummary.matchedRows.toLocaleString('id-ID')+' cocok · '+refreshSummary.unmatchedProducts+' nama belum cocok · '+refreshSummary.duplicateRows+' duplikat diabaikan';
+      const imported=document.createElement('div');imported.className='text-[9px] text-slate-500';imported.textContent='Impor terakhir: '+refreshSummary.importedAt;
+      summary.append(line,meta,imported);panel.appendChild(summary);
     }
     if(!items.length){
       const empty=document.createElement('p');empty.className='text-[10px] text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan.';panel.appendChild(empty);return;
