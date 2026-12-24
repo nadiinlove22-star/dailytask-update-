@@ -216,6 +216,9 @@
     };
     await writeSnapshot(snapshot);
     applySnapshot(snapshot);
+    // A cloud replacement invalidates every data-driven tab, not only the tab
+    // that initiated the refresh. Each tab redraws lazily on its next visit.
+    if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
     setStatus('● Cloud Synced');
     return snapshot;
   }
