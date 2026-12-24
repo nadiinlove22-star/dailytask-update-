@@ -1510,7 +1510,7 @@
     }
     say('Tidak ada slot kosong yang cocok hari ini atau besok.','text-amber-400');
   }
-  function renderAffiliateRecommendations(section) {
+  function renderAffiliateRecommendations(section, precomputedResult, refreshSummary) {
     let panel=$('affiliate-ai-recommendations');
     if(!panel){panel=document.createElement('section');panel.id='affiliate-ai-recommendations';panel.className='mt-3 rounded-xl border border-slate-700 bg-slate-900/80 p-2';}
     const detail=$('affiliate-product-detail');
@@ -1520,13 +1520,13 @@
     if(detail&&detail.parentElement===host)detail.after(panel);
     else if(anchor&&anchor.parentElement===host)anchor.after(panel);
     else host.appendChild(panel);
-    const result=affiliateRecommendationData(),items=result.items||[];
+    const result=precomputedResult||affiliateRecommendationData(),items=result.items||[];
     panel.innerHTML='';
-    const header=document.createElement('div');header.className='mb-1 flex items-center justify-between gap-2';
+    const header=document.createElement('div');header.className='mb-1 flex flex-wrap items-center justify-between gap-2';
     const heading=document.createElement('strong');heading.className='text-xs text-white';heading.textContent='Rekomendasi Produksi';
-    const controls=document.createElement('div');controls.className='flex shrink-0 items-center gap-2';
+    const controls=document.createElement('div');controls.className='flex max-w-full flex-wrap items-center justify-end gap-2';
     const tag=document.createElement('span');tag.className='text-[9px] text-slate-400';tag.textContent='Data '+result.referenceDate;
-    const refresh=document.createElement('button');refresh.type='button';refresh.className='rounded-md border border-sky-500/40 bg-sky-950/60 px-2 py-1 text-[9px] font-semibold text-sky-200';refresh.textContent='↻ Refresh Analisa';
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='max-w-full whitespace-nowrap rounded-md border border-sky-500/40 bg-sky-950/60 px-2 py-1 text-[9px] font-semibold text-sky-200';refresh.textContent='↻ Refresh Analisa';
     refresh.title='Hitung ulang rekomendasi dari data Laporan dan Catatan terbaru';
     refresh.style.pointerEvents='auto';
     refresh.style.position='relative';
@@ -1536,30 +1536,63 @@
       event.stopPropagation();
       if(refresh.disabled)return;
       refresh.disabled=true;
-      refresh.textContent='Memuat…';
+      const progress=document.createElement('div');
+      progress.className='mt-2 rounded-lg border border-sky-900/60 bg-slate-950/70 p-2';
+      const progressLabel=document.createElement('div');
+      progressLabel.className='text-[10px] font-semibold text-sky-200';
+      const progressTrack=document.createElement('div');
+      progressTrack.className='mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800';
+      const progressFill=document.createElement('div');
+      progressFill.className='h-full rounded-full bg-sky-400';
+      progressTrack.appendChild(progressFill);
+      const progressDetail=document.createElement('div');
+      progressDetail.className='mt-1 text-[9px] text-slate-400';
+      progress.append(progressLabel,progressTrack,progressDetail);
+      panel.insertBefore(progress,panel.children[1]||null);
+      const paint=(step,label,detail)=>{
+        progressLabel.textContent=step+'/4 · '+label;
+        progressFill.style.width=(step*25)+'%';
+        progressDetail.textContent=detail||'';
+      };
+      const yieldUI=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,35)));
       try{
+        paint(1,'Mengambil data cloud','Meminta snapshot terbaru dari server…');
+        await yieldUI();
         if(typeof window.refreshDailyTaskCloudData!=='function') throw new Error('Fitur refresh cloud belum tersedia.');
         const cloudRefresh=await window.refreshDailyTaskCloudData();
-        refresh.textContent='Menganalisa…';
-        await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+        paint(2,'Menerapkan data terbaru','Snapshot cloud sudah diterapkan ke data aplikasi.');
+        await yieldUI();
+        paint(3,'Mencocokkan dan menghitung','Memeriksa nama produk, mengabaikan baris duplikat, menghitung pesanan, tren, dan skor.');
+        await yieldUI();
+        const result=affiliateRecommendationData();
+        paint(4,'Menyusun rekomendasi','Mengurutkan kandidat dan menyiapkan lima rekomendasi.');
+        await yieldUI();
         const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
-        renderAffiliateRecommendations(freshHost);
-        const updated=$('affiliate-ai-recommendations');
-        const status=updated?.querySelector('span');
-        if(status){
-          const imported=cloudRefresh?.importedAt||'belum ada';
-          const rows=Number(cloudRefresh?.reportRows)||0;
-          status.textContent='Cloud '+(cloudRefresh?.updated?'berubah':'terkonfirmasi')+' · '+rows.toLocaleString('id-ID')+' baris · impor '+imported+' · hitung '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-        }
+        renderAffiliateRecommendations(freshHost,result,{
+          rows:Number(cloudRefresh?.reportRows)||0,
+          importedAt:cloudRefresh?.importedAt||'belum ada',
+          cloudChanged:!!cloudRefresh?.updated
+        });
       }catch(error){
         refresh.disabled=false;
         refresh.textContent='Coba Lagi';
         refresh.title='Refresh gagal: '+String(error?.message||error);
-        const updated=$('affiliate-ai-recommendations');
-        if(updated){let message=updated.querySelector('[data-refresh-error]');if(!message){message=document.createElement('p');message.dataset.refreshError='1';message.className='mt-1 text-[10px] text-amber-300';updated.appendChild(message);}message.textContent=String(error?.message||error);}
+        progressLabel.textContent='Analisa gagal';
+        progressLabel.className='text-[10px] font-semibold text-amber-300';
+        progressFill.style.backgroundColor='#f59e0b';
+        progressDetail.textContent=String(error?.message||error);
       }
     },true);
     controls.append(tag,refresh);header.append(heading,controls);panel.appendChild(header);
+    if(refreshSummary){
+      const summary=document.createElement('div');summary.className='mt-2 rounded-lg border border-emerald-900/60 bg-slate-950/60 p-2';
+      const line=document.createElement('div');line.className='text-[10px] font-semibold text-emerald-300';line.textContent='4/4 · Analisa selesai';
+      const bar=document.createElement('div');bar.className='mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800';
+      const fill=document.createElement('div');fill.className='h-full w-full bg-emerald-400';bar.appendChild(fill);
+      const meta=document.createElement('div');meta.className='mt-1 text-[9px] text-slate-400';
+      meta.textContent=refreshSummary.rows.toLocaleString('id-ID')+' baris · impor '+refreshSummary.importedAt+' · cloud '+(refreshSummary.cloudChanged?'berubah':'terkonfirmasi');
+      summary.append(line,bar,meta);panel.appendChild(summary);
+    }
     if(!items.length){
       const empty=document.createElement('p');empty.className='text-[10px] text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan.';panel.appendChild(empty);return;
     }
