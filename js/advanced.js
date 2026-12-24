@@ -1542,10 +1542,15 @@
         const cloudRefresh=await window.refreshDailyTaskCloudData();
         refresh.textContent='Menganalisa…';
         await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-        renderAffiliateRecommendations(section||host);
+        const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
+        renderAffiliateRecommendations(freshHost);
         const updated=$('affiliate-ai-recommendations');
         const status=updated?.querySelector('span');
-        if(status)status.textContent=(cloudRefresh?.updated?'Data cloud diperbarui · ':'Data cloud tetap sama · ')+'dihitung ulang '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        if(status){
+          const imported=cloudRefresh?.importedAt||'belum ada';
+          const rows=Number(cloudRefresh?.reportRows)||0;
+          status.textContent='Cloud '+(cloudRefresh?.updated?'berubah':'terkonfirmasi')+' · '+rows.toLocaleString('id-ID')+' baris · impor '+imported+' · hitung '+new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+        }
       }catch(error){
         refresh.disabled=false;
         refresh.textContent='Coba Lagi';
