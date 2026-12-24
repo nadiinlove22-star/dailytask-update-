@@ -646,7 +646,7 @@
           const declaredRange=XLSX.utils.decode_range(sheet['!ref']);
           let actualRange={s:{r:declaredRange.s.r,c:declaredRange.s.c},e:{r:declaredRange.e.r,c:declaredRange.e.c}};
           for(const key of Object.keys(sheet)){
-            if(!/^[A-Z]{1,3}[1-9]\\d*$/.test(key))continue;
+            if(!/^[A-Z]{1,3}[1-9]\d*$/.test(key))continue;
             const cellPos=XLSX.utils.decode_cell(key);
             actualRange.s.r=Math.min(actualRange.s.r,cellPos.r);
             actualRange.s.c=Math.min(actualRange.s.c,cellPos.c);
