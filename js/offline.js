@@ -267,7 +267,7 @@
           applySnapshot(empty);
         }
         setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
-        renderCurrentTab();
+        // Keep the current screen stable; dirty tabs refresh when the user next opens them.
         return false;
       }
 
@@ -469,7 +469,7 @@
             await preserveConflictSnapshot(latestLocal, userId);
             await acceptCloudRow(remote);
             setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
-            renderCurrentTab();
+            // Background sync must not repaint or change the user's current tab.
             return;
           }
           const cloudPayload = JSON.stringify({ tasks: remote.tasks || [], progress_data: cleanProgressData(remote.progress_data), tiktok_report: remote.tiktok_report || null });
@@ -478,7 +478,7 @@
           const reportVersionChanged = (latestLocal?.base_cloud_report_updated_at || null) !== (remote.tiktok_report_updated_at || null) && !reportPayloadMatches;
           if (!latestLocal || (latestLocal.base_cloud_updated_at || null) !== remoteStamp || reportVersionChanged || cloudPayload !== localPayload) {
             await acceptCloudRow(remote);
-            renderCurrentTab();
+            // Keep the current screen stable; refresh lazily on the next tab visit.
           } else {
             setStatus('● Cloud Synced');
           }
@@ -494,7 +494,7 @@
           await writeSnapshot(empty);
           applySnapshot(empty);
           setStatus('● Data cloud kosong · Cache diselaraskan');
-          renderCurrentTab();
+          // Do not rebuild the visible screen during background reconciliation.
         }
       } catch (err) {
         console.warn('Pemeriksaan cloud ditunda; cache lokal tetap digunakan:', err);
