@@ -1086,7 +1086,7 @@ function switchTab(tabName) {
         }
     });
 
-    if (tabName === 'tasks') {
+    if (tabName === 'tasks' && (!window.DailyTaskPerformance || window.DailyTaskPerformance.shouldRender(tabName))) {
         renderTodoList();
     }
 
