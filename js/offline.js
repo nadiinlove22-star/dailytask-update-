@@ -202,20 +202,35 @@
   }
 
   async function acceptCloudRow(data) {
+    const cloudProgress = cleanProgressData(data.progress_data);
+    const localAssignments = progressData && typeof progressData === 'object'
+      ? progressData.__affiliateGridProductNoteMap : null;
+    const cloudAssignments = cloudProgress.__affiliateGridProductNoteMap;
+    let mergedAssignments = null;
+    if (localAssignments && typeof localAssignments === 'object' && !Array.isArray(localAssignments)) {
+      // Preserve local day+product-code assignments that have not reached cloud yet.
+      // Cloud remains authoritative for the same exact date/code key.
+      mergedAssignments = { ...localAssignments, ...(cloudAssignments && typeof cloudAssignments === 'object' ? cloudAssignments : {}) };
+      cloudProgress.__affiliateGridProductNoteMap = mergedAssignments;
+    }
+    const hasLocalOnlyAssignments = !!mergedAssignments && Object.keys(mergedAssignments).some(key =>
+      String(mergedAssignments[key] || '') !== String(cloudAssignments?.[key] || '')
+    );
     const snapshot = {
       user_id: String(currentUser.id),
       user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
-      progress_data: cleanProgressData(data.progress_data),
+      progress_data: cloudProgress,
       tiktok_report: data.tiktok_report || data.progress_data?.[TIKTOK_REPORT_KEY] || null,
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: data.updated_at || null,
       base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
       report_dirty: false,
-      dirty: false
+      dirty: hasLocalOnlyAssignments
     };
     await writeSnapshot(snapshot);
     applySnapshot(snapshot);
+    if (hasLocalOnlyAssignments) scheduleSync(0);
     // A cloud replacement invalidates every data-driven tab, not only the tab
     // that initiated the refresh. Each tab redraws lazily on its next visit.
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
