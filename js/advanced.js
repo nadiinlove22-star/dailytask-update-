@@ -1238,7 +1238,7 @@
   function showAffiliateProductAssignment(dateKey, productCode) {
     const host=$('affiliate-product-detail-times');
     if(!host) return;
-    const mapping=affiliateGridProductNoteMap(), assignmentKey=dateKey+'_'+productCode, current=mapping[assignmentKey]||'';
+    const assignmentKey=dateKey+'_'+productCode, current=affiliateGridProductNoteMap()[assignmentKey]||'';
     const wrap=document.createElement('div'); wrap.className='w-full rounded-lg border border-emerald-500/25 bg-slate-900/70 p-2';
     const label=document.createElement('label'); label.className='mb-1 block text-xs font-semibold text-emerald-200'; label.textContent='Produk '+productCode+' ini produk apa?';
     const select=document.createElement('select'); select.id='affiliate-product-assignment-select'; select.className='w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white';
@@ -1246,11 +1246,13 @@
     status.textContent=current?'Terhubung dengan produk di Catatan.':'Pilih nama produk dari daftar Catatan.';
 
     select.addEventListener('change',async()=>{
-      const next=select.value||'', previous=mapping[assignmentKey]||'';
+      const next=select.value||'';
+      const activeMapping=affiliateGridProductNoteMap();
+      const previous=activeMapping[assignmentKey]||'';
       const previousOrder=getNotes().slice();
       const previousSnapshots={...affiliateGridNoteOrderSnapshots()};
-      const previousMapping={...mapping};
-      if(next) mapping[assignmentKey]=next; else delete mapping[assignmentKey];
+      const previousMapping={...activeMapping};
+      if(next) activeMapping[assignmentKey]=next; else delete activeMapping[assignmentKey];
       // A selected Jadwal product is promoted in Catatan immediately. If the assignment is
       // replaced or cancelled, restore the former note to the position it had beforehand.
       if(previous && previous!==next) affiliateGridRestoreUnassignedNote(previous);
