@@ -140,7 +140,18 @@
     const report=currentReport(), notes=Array.isArray(progressData?.__notes)?progressData.__notes:[];
     const note=notes.find(n=>String(n.id)===String(noteId)); if(!report||!note)return null;
     const mapping=progressData.__tiktokReportAiMatches?.mapping||{};
-    const rows=(report.rows||[]).filter(row=>String(mapping[String(row.product||'')]||'')===String(noteId)||norm(row.product)===norm(note.name));
+    // Match rows using the same resolver as Laporan: exact name first,
+    // explicit AI mapping second, conservative fuzzy match across all notes last.
+    const rows=(report.rows||[]).filter(row=>{
+      const product=String(row.product||'').trim();
+      if(!product)return false;
+      const exact=notes.find(n=>norm(n.name)===norm(product));
+      if(exact)return String(exact.id)===String(noteId);
+      const mappedId=String(mapping[product]||'');
+      if(mappedId)return mappedId===String(noteId);
+      const fuzzy=matchNoteName(product,notes);
+      return !!fuzzy && String(fuzzy.id)===String(noteId);
+    });
     const orders=new Set(rows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
     const units=rows.reduce((n,r)=>n+(Number(r.quantity)||0),0), gmv=rows.reduce((n,r)=>n+(Number(r.gmv)||0),0);
     const earnings=rows.reduce((n,r)=>n+(Number(r.finalEarnings)||Number(r.actualCommission)||Number(r.estimatedCommission)||0),0);
