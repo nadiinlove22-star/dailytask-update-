@@ -2106,13 +2106,13 @@
   let generatedPerformanceCaptions = null;
   function limitTikTokHashtags(value) {
     const textValue=String(value||'');
-    const matches=textValue.match(/#[\\p{L}\\p{N}_]+/gu)||[];
+    const matches=textValue.match(/#[\p{L}\p{N}_]+/gu)||[];
     const keep=[];
     for(const tag of matches){
       if(!keep.some(existing=>existing.toLowerCase()===tag.toLowerCase())) keep.push(tag);
       if(keep.length===5) break;
     }
-    let result=textValue.replace(/#[\\p{L}\\p{N}_]+/gu,' ').replace(/\\s+/g,' ').trim();
+    let result=textValue.replace(/#[\p{L}\p{N}_]+/gu,' ').replace(/\s+/g,' ').trim();
     return (result+(keep.length?' '+keep.join(' '):'')).trim();
   }
   function appendNoteAiPreviewLines(containerId, values) {
