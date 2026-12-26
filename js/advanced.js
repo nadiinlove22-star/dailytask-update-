@@ -1872,6 +1872,7 @@
   async function saveNotes() {
     if (typeof progressData !== 'undefined' && progressData) {
       progressData.__notes = getNotes();
+      progressData.__notesOrder = progressData.__notes.map(note => String(note && note.id));
       if (typeof saveData === 'function') await saveData();
     }
     renderNotes();
