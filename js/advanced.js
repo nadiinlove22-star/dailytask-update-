@@ -2104,6 +2104,17 @@
 
   let generatedNoteAiResult = null;
   let generatedPerformanceCaptions = null;
+  function limitTikTokHashtags(value) {
+    const textValue=String(value||'');
+    const matches=textValue.match(/#[\\p{L}\\p{N}_]+/gu)||[];
+    const keep=[];
+    for(const tag of matches){
+      if(!keep.some(existing=>existing.toLowerCase()===tag.toLowerCase())) keep.push(tag);
+      if(keep.length===5) break;
+    }
+    let result=textValue.replace(/#[\\p{L}\\p{N}_]+/gu,' ').replace(/\\s+/g,' ').trim();
+    return (result+(keep.length?' '+keep.join(' '):'')).trim();
+  }
   function appendNoteAiPreviewLines(containerId, values) {
     const host = $(containerId);
     if (!host) return;
@@ -2198,7 +2209,7 @@
       const shopee = $('note-editor-content' + (i === 1 ? '' : '-' + i));
       const tiktok = $('note-editor-tiktok-' + i);
       if (shopee) shopee.value = String(generatedNoteAiResult.shopee[i - 1] || '').slice(0, 150);
-      if (tiktok) tiktok.value = String(generatedNoteAiResult.tiktok[i - 1] || '');
+      if (tiktok) tiktok.value = limitTikTokHashtags(generatedNoteAiResult.tiktok[i - 1] || '');
     });
     updateNotePlatformWarnings();
     updateShopeeCaptionCounters();
@@ -2245,7 +2256,7 @@
       const rec=Array.isArray(data.analysis.captionRecommendations)?data.analysis.captionRecommendations:[];
       const shopee=rec.filter(x=>x.platform==='shopee').slice(0,3), tiktok=rec.filter(x=>x.platform==='tiktok').slice(0,3);
       if(shopee.length!==3||tiktok.length!==3)throw new Error('AI belum menghasilkan 3 variasi untuk setiap platform. Coba analisa ulang.');
-      generatedPerformanceCaptions={shopee,tiktok};
+      generatedPerformanceCaptions={shopee,tiktok:tiktok.map(item=>({...item,caption:limitTikTokHashtags(item.caption)}))};
       if(preview){
         preview.replaceChildren();
         const add=(tag,cls,txt,parent=preview)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;parent.appendChild(el);return el;};
@@ -2293,7 +2304,7 @@
     if(!generatedPerformanceCaptions)return;
     let inserted=0;
     generatedPerformanceCaptions.shopee.forEach((item,i)=>{const input=$('note-editor-content'+(i===0?'':'-'+(i+1)));if(input){input.value=String(item.caption||'').slice(0,150);inserted++;}});
-    generatedPerformanceCaptions.tiktok.forEach((item,i)=>{const input=$('note-editor-tiktok-'+(i+1));if(input){input.value=String(item.caption||'');inserted++;}});
+    generatedPerformanceCaptions.tiktok.forEach((item,i)=>{const input=$('note-editor-tiktok-'+(i+1));if(input){input.value=limitTikTokHashtags(item.caption||'');inserted++;}});
     updateNotePlatformWarnings();if(typeof updateShopeeCaptionCounters==='function')updateShopeeCaptionCounters();
     const status=$('note-performance-status');if(status)status.textContent=inserted+' rekomendasi dimasukkan ke kolom. Periksa lalu tekan Simpan.';
     showPerformanceCaptionToast(inserted+' rekomendasi berhasil dimasukkan. Jangan lupa tekan Simpan.');
@@ -2312,7 +2323,7 @@
     const descriptionInput = $('note-editor-description');
     const description = descriptionInput ? String(descriptionInput.value || '').trim().slice(0, 1800) : '';
     const captionVariations = [content, ...[2, 3].map(i => $('note-editor-content-' + i)?.value || '')].map(v => String(v).trim().slice(0, 150));
-    const tiktokCaptionVariations = [1, 2, 3].map(i => String($('note-editor-tiktok-' + i)?.value || '').trim());
+    const tiktokCaptionVariations = [1, 2, 3].map(i => { const input=$('note-editor-tiktok-'+i); const limited=limitTikTokHashtags(input?.value||''); if(input) input.value=limited; return limited; });
     const link = linkInput ? linkInput.value.trim() : '';
     const platformIssues = updateNotePlatformWarnings();
     if (platformIssues.shopee || platformIssues.tiktok) {
