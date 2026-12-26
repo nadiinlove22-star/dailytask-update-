@@ -201,8 +201,25 @@
     catch (err) { console.warn('Cadangan konflik lokal gagal dibuat:', err); }
   }
 
-  async function acceptCloudRow(data) {
+  async function acceptCloudRow(data, preserveLocalNotesOrder = false) {
     const cloudProgress = cleanProgressData(data.progress_data);
+    const localNotes = progressData && Array.isArray(progressData.__notes) ? progressData.__notes : [];
+    const cloudNotes = Array.isArray(cloudProgress.__notes) ? cloudProgress.__notes : [];
+    const localOrder = progressData && Array.isArray(progressData.__notesOrder) ? progressData.__notesOrder.map(String) : [];
+    let mergedNotesOrder = null;
+    if (preserveLocalNotesOrder && localOrder.length && cloudNotes.length) {
+      const cloudIds = new Set(cloudNotes.map(note => String(note && note.id)));
+      const orderedIds = localOrder.filter(id => cloudIds.has(id));
+      const included = new Set(orderedIds);
+      cloudNotes.forEach(note => { const id = String(note && note.id); if (!included.has(id)) { orderedIds.push(id); included.add(id); } });
+      const currentCloudOrder = cloudNotes.map(note => String(note && note.id));
+      if (orderedIds.some((id, index) => id !== currentCloudOrder[index])) {
+        const byId = new Map(cloudNotes.map(note => [String(note && note.id), note]));
+        cloudProgress.__notes = orderedIds.map(id => byId.get(id)).filter(Boolean);
+        mergedNotesOrder = orderedIds;
+      }
+      cloudProgress.__notesOrder = orderedIds;
+    }
     const localAssignments = progressData && typeof progressData === 'object'
       ? progressData.__affiliateGridProductNoteMap : null;
     const cloudAssignments = cloudProgress.__affiliateGridProductNoteMap;
@@ -216,6 +233,7 @@
     const hasLocalOnlyAssignments = !!mergedAssignments && Object.keys(mergedAssignments).some(key =>
       String(mergedAssignments[key] || '') !== String(cloudAssignments?.[key] || '')
     );
+    const hasLocalOnlyNotesOrder = !!mergedNotesOrder;
     const snapshot = {
       user_id: String(currentUser.id),
       user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
@@ -226,11 +244,11 @@
       base_cloud_updated_at: data.updated_at || null,
       base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
       report_dirty: false,
-      dirty: hasLocalOnlyAssignments
+      dirty: hasLocalOnlyAssignments || hasLocalOnlyNotesOrder
     };
     await writeSnapshot(snapshot);
     applySnapshot(snapshot);
-    if (hasLocalOnlyAssignments) scheduleSync(0);
+    if (hasLocalOnlyAssignments || hasLocalOnlyNotesOrder) scheduleSync(0);
     // A cloud replacement invalidates every data-driven tab, not only the tab
     // that initiated the refresh. Each tab redraws lazily on its next visit.
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
@@ -263,7 +281,7 @@
       const reportVersionConflict = remoteReportStamp !== baseReportStamp;
       if ((remoteMeta && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) || (!remoteMeta && (baseStamp || baseReportStamp))) {
         await preserveConflictSnapshot(local, userId);
-        if (remoteMeta) await acceptCloudRow(await fetchCloudRow());
+        if (remoteMeta) await acceptCloudRow(await fetchCloudRow(), true);
         else {
           // The local copy was already preserved above. Cloud absence is
           // authoritative, so keep the existing cloud-priority behavior.
@@ -482,7 +500,7 @@
             }
             // Cloud wins a detected conflict; retain the local version for recovery.
             await preserveConflictSnapshot(latestLocal, userId);
-            await acceptCloudRow(remote);
+            await acceptCloudRow(remote, true);
             setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
             // Background sync must not repaint or change the user's current tab.
             return;
