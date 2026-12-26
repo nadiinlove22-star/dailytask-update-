@@ -308,7 +308,7 @@
     // A cloud replacement invalidates every data-driven tab, not only the tab
     // that initiated the refresh. Each tab redraws lazily on its next visit.
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
-    setStatus('● Cloud Synced');
+    setStatus(snapshot.dirty ? '● Perubahan digabung · Menunggu Sync' : '● Cloud Synced');
     return snapshot;
   }
 
@@ -335,27 +335,10 @@
       // Reconcile concurrent edits per data domain. The cloud is a replica,
       // not an unconditional authority over newer offline mutations.
       const reportVersionConflict = remoteReportStamp !== baseReportStamp;
-      if ((remoteMeta && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) || (!remoteMeta && (baseStamp || baseReportStamp))) {
-        if (remoteMeta) await acceptCloudRow(await fetchCloudRow(), true);
-        else {
-          // The local copy was already preserved above. Cloud absence is
-          // authoritative, so keep the existing cloud-priority behavior.
-          const empty = {
-            user_id: userId,
-            user_name: local.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-            tasks: [],
-            progress_data: {},
-            local_updated_at: new Date().toISOString(),
-            base_cloud_updated_at: null,
-            base_cloud_report_updated_at: null,
-            report_dirty: false,
-            dirty: false
-          };
-          await writeSnapshot(empty);
-          applySnapshot(empty);
-        }
-        setStatus('● Konflik digabung · Data terbaru disinkronkan');
-        // Keep the current screen stable; dirty tabs refresh when the user next opens them.
+      if (remoteMeta && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) {
+        await preserveConflictSnapshot(local, userId);
+        await acceptCloudRow(await fetchCloudRow(), true);
+        setStatus('● Perubahan digabung · Menunggu Sync');
         return false;
       }
 
@@ -365,6 +348,7 @@
       // Normalize older local snapshots, then upload the large report separately.
       latest.tiktok_report = reportFromSnapshot(latest);
       latest.progress_data = cleanProgressData(latest.progress_data);
+      if (!remoteMeta && latest.tiktok_report) latest.report_dirty = true;
       await writeSnapshot(latest);
       const cloudStamp = new Date().toISOString();
       const { error } = await supabaseClient.from('user_data').upsert({
@@ -467,9 +451,9 @@
     const remoteReportStamp = remote.tiktok_report_updated_at || null;
     const baseReportStamp = latestLocal?.base_cloud_report_updated_at || null;
     const updated = !latestLocal || remoteStamp !== baseStamp || remoteReportStamp !== baseReportStamp || payloadChanged;
-    // Manual refresh is an explicit request for authoritative cloud state.
-    // Always apply the fetched snapshot, even when metadata/payload comparison says unchanged.
-    await acceptCloudRow(remote);
+    // Manual refresh follows the same merge rules; it never blindly replaces
+    // a newer local snapshot with a fetched cloud snapshot.
+    await acceptCloudRow(remote, !!latestLocal);
     return { updated, updatedAt: remoteStamp, payloadChanged, reportRows: Array.isArray(remote.tiktok_report?.rows) ? remote.tiktok_report.rows.length : 0, importedAt: remote.tiktok_report?.importedAt || null };
   };
 
@@ -586,19 +570,21 @@
           } else {
             setStatus('● Cloud Synced');
           }
-        } else if (latestLocal && latestLocal.dirty && !latestLocal.base_cloud_updated_at) {
+        } else if (latestLocal) {
+          // Missing cloud row is not proof that local data is obsolete.
+          // Keep the last valid local copy and recreate the cloud replica.
+          const emptyBase = { user_name: '', tasks: [], progress_data: {}, tiktok_report: null };
+          latestLocal.base_cloud_updated_at = null;
+          latestLocal.base_cloud_report_updated_at = null;
+          latestLocal.base_cloud_data = emptyBase;
+          latestLocal.report_dirty = !!reportFromSnapshot(latestLocal);
+          latestLocal.dirty = true;
+          await writeSnapshot(latestLocal);
           scheduleSync(0);
-        } else if (!latestLocal) {
-          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, base_cloud_report_updated_at: null, report_dirty: false, dirty: false };
+          setStatus('● Data HP dipertahankan · Memulihkan Cloud');
+        } else {
+          const empty = { user_id: userId, user_name: userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, base_cloud_report_updated_at: null, base_cloud_data: { user_name: '', tasks: [], progress_data: {}, tiktok_report: null }, report_dirty: false, dirty: false };
           await writeSnapshot(empty);
-        } else if (latestLocal.base_cloud_updated_at) {
-          // A cloud row was removed elsewhere. Preserve the local version, then honor cloud absence.
-          await preserveConflictSnapshot(latestLocal, userId);
-          const empty = { user_id: userId, user_name: latestLocal.user_name || userName, tasks: [], progress_data: {}, local_updated_at: new Date().toISOString(), base_cloud_updated_at: null, dirty: false };
-          await writeSnapshot(empty);
-          applySnapshot(empty);
-          setStatus('● Data cloud kosong · Cache diselaraskan');
-          // Do not rebuild the visible screen during background reconciliation.
         }
       } catch (err) {
         console.warn('Pemeriksaan cloud ditunda; cache lokal tetap digunakan:', err);
