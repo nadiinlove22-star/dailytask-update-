@@ -15,6 +15,7 @@
   let loadGeneration = 0;
   let activeBaseCloudUpdatedAt = null;
   let activeBaseCloudReportUpdatedAt = null;
+  let activeBaseCloudData = null;
   let activeReportDirty = false;
   let activeUserId = null;
 
@@ -132,6 +133,7 @@
     userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
     activeBaseCloudReportUpdatedAt = snapshot.base_cloud_report_updated_at || null;
+    activeBaseCloudData = snapshot.base_cloud_data && typeof snapshot.base_cloud_data === 'object' ? snapshot.base_cloud_data : null;
     activeReportDirty = !!snapshot.report_dirty;
     activeUserId = String(snapshot.user_id);
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
@@ -173,6 +175,7 @@
       local_updated_at: new Date().toISOString(),
       base_cloud_updated_at: activeBaseCloudUpdatedAt,
       base_cloud_report_updated_at: activeBaseCloudReportUpdatedAt,
+      base_cloud_data: activeBaseCloudData,
       report_dirty: !!activeReportDirty,
       dirty: !!dirty
     };
@@ -188,7 +191,87 @@
     }, delay);
   }
 
-    async function preserveConflictSnapshot(local, userId) {
+    function cloudPayloadFromRow(data) {
+    return {
+      user_name: data.user_name || '',
+      tasks: Array.isArray(data.tasks) ? data.tasks : [],
+      progress_data: cleanProgressData(data.progress_data),
+      tiktok_report: data.tiktok_report || data.progress_data?.[TIKTOK_REPORT_KEY] || null
+    };
+  }
+
+  function sameValue(a, b) {
+    return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  }
+
+  // Three-way merge: compare each top-level data domain against the last
+  // confirmed cloud base. Only a field changed on one side is copied from that
+  // side; simultaneous edits use the newer mutation timestamp as tie-breaker.
+  function mergeLocalWithCloud(local, remote) {
+    const base = local && local.base_cloud_data;
+    const cloud = cloudPayloadFromRow(remote);
+    if (!base || typeof base !== 'object') {
+      const localTime = Date.parse(local?.local_updated_at || '') || 0;
+      const cloudTime = Date.parse(remote?.updated_at || '') || 0;
+      if (localTime > cloudTime) {
+        return { ...local, base_cloud_updated_at: remote.updated_at || null,
+          base_cloud_report_updated_at: remote.tiktok_report_updated_at || null,
+          base_cloud_data: cloud, dirty: true, report_dirty: !!local.report_dirty };
+      }
+      return { user_id: String(currentUser.id), ...cloud,
+        local_updated_at: new Date().toISOString(), base_cloud_updated_at: remote.updated_at || null,
+        base_cloud_report_updated_at: remote.tiktok_report_updated_at || null,
+        base_cloud_data: cloud, report_dirty: false, dirty: false };
+    }
+
+    const localTime = Date.parse(local.local_updated_at || '') || 0;
+    const cloudTime = Date.parse(remote.updated_at || '') || 0;
+    const preferLocalOnBoth = localTime >= cloudTime;
+    const merged = { ...cloud };
+    const localTasksChanged = !sameValue(local.tasks, base.tasks);
+    const cloudTasksChanged = !sameValue(cloud.tasks, base.tasks);
+    if (localTasksChanged && (!cloudTasksChanged || preferLocalOnBoth)) merged.tasks = local.tasks;
+
+    const localProgress = cleanProgressData(local.progress_data);
+    const baseProgress = cleanProgressData(base.progress_data);
+    const cloudProgress = cleanProgressData(cloud.progress_data);
+    const mergedProgress = { ...cloudProgress };
+    const keys = new Set([...Object.keys(baseProgress), ...Object.keys(localProgress), ...Object.keys(cloudProgress)]);
+    for (const key of keys) {
+      const localHas = Object.prototype.hasOwnProperty.call(localProgress, key);
+      const baseHas = Object.prototype.hasOwnProperty.call(baseProgress, key);
+      const cloudHas = Object.prototype.hasOwnProperty.call(cloudProgress, key);
+      const localChanged = localHas !== baseHas || !sameValue(localProgress[key], baseProgress[key]);
+      const cloudChanged = cloudHas !== baseHas || !sameValue(cloudProgress[key], baseProgress[key]);
+      if (localChanged && (!cloudChanged || preferLocalOnBoth)) {
+        if (localHas) mergedProgress[key] = localProgress[key];
+        else delete mergedProgress[key];
+      }
+    }
+    merged.progress_data = mergedProgress;
+
+    const localReport = reportFromSnapshot(local);
+    const baseReport = base.tiktok_report || null;
+    const cloudReport = cloud.tiktok_report;
+    const localReportChanged = !sameValue(localReport, baseReport);
+    const cloudReportChanged = !sameValue(cloudReport, baseReport);
+    if (localReportChanged && (!cloudReportChanged || preferLocalOnBoth)) merged.tiktok_report = localReport;
+
+    const dirty = !sameValue(merged.tasks, cloud.tasks) ||
+      !sameValue(merged.progress_data, cloud.progress_data) ||
+      !sameValue(merged.tiktok_report, cloud.tiktok_report);
+    return {
+      user_id: String(currentUser.id), ...merged,
+      local_updated_at: new Date().toISOString(),
+      base_cloud_updated_at: remote.updated_at || null,
+      base_cloud_report_updated_at: remote.tiktok_report_updated_at || null,
+      base_cloud_data: cloud,
+      report_dirty: !sameValue(merged.tiktok_report, cloud.tiktok_report),
+      dirty
+    };
+  }
+
+  async function preserveConflictSnapshot(local, userId) {
     if (!local) return;
     const recovery = {
       ...local,
@@ -202,53 +285,26 @@
   }
 
   async function acceptCloudRow(data, preserveLocalNotesOrder = false) {
-    const cloudProgress = cleanProgressData(data.progress_data);
-    const localNotes = progressData && Array.isArray(progressData.__notes) ? progressData.__notes : [];
-    const cloudNotes = Array.isArray(cloudProgress.__notes) ? cloudProgress.__notes : [];
-    const localOrder = progressData && Array.isArray(progressData.__notesOrder) ? progressData.__notesOrder.map(String) : [];
-    let mergedNotesOrder = null;
-    if (preserveLocalNotesOrder && localOrder.length && cloudNotes.length) {
-      const cloudIds = new Set(cloudNotes.map(note => String(note && note.id)));
-      const orderedIds = localOrder.filter(id => cloudIds.has(id));
-      const included = new Set(orderedIds);
-      cloudNotes.forEach(note => { const id = String(note && note.id); if (!included.has(id)) { orderedIds.push(id); included.add(id); } });
-      const currentCloudOrder = cloudNotes.map(note => String(note && note.id));
-      if (orderedIds.some((id, index) => id !== currentCloudOrder[index])) {
-        const byId = new Map(cloudNotes.map(note => [String(note && note.id), note]));
-        cloudProgress.__notes = orderedIds.map(id => byId.get(id)).filter(Boolean);
-        mergedNotesOrder = orderedIds;
-      }
-      cloudProgress.__notesOrder = orderedIds;
+    const cloud = cloudPayloadFromRow(data);
+    let snapshot;
+    if (preserveLocalNotesOrder) {
+      const local = await readSnapshot(String(currentUser.id));
+      snapshot = local ? mergeLocalWithCloud(local, data) : null;
     }
-    const localAssignments = progressData && typeof progressData === 'object'
-      ? progressData.__affiliateGridProductNoteMap : null;
-    const cloudAssignments = cloudProgress.__affiliateGridProductNoteMap;
-    let mergedAssignments = null;
-    if (localAssignments && typeof localAssignments === 'object' && !Array.isArray(localAssignments)) {
-      // Preserve local day+product-code assignments that have not reached cloud yet.
-      // Cloud remains authoritative for the same exact date/code key.
-      mergedAssignments = { ...localAssignments, ...(cloudAssignments && typeof cloudAssignments === 'object' ? cloudAssignments : {}) };
-      cloudProgress.__affiliateGridProductNoteMap = mergedAssignments;
+    if (!snapshot) {
+      snapshot = {
+        user_id: String(currentUser.id), ...cloud,
+        local_updated_at: new Date().toISOString(),
+        base_cloud_updated_at: data.updated_at || null,
+        base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
+        base_cloud_data: cloud,
+        report_dirty: false,
+        dirty: false
+      };
     }
-    const hasLocalOnlyAssignments = !!mergedAssignments && Object.keys(mergedAssignments).some(key =>
-      String(mergedAssignments[key] || '') !== String(cloudAssignments?.[key] || '')
-    );
-    const hasLocalOnlyNotesOrder = !!mergedNotesOrder;
-    const snapshot = {
-      user_id: String(currentUser.id),
-      user_name: data.user_name || (currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna'),
-      tasks: Array.isArray(data.tasks) ? data.tasks : [],
-      progress_data: cloudProgress,
-      tiktok_report: data.tiktok_report || data.progress_data?.[TIKTOK_REPORT_KEY] || null,
-      local_updated_at: new Date().toISOString(),
-      base_cloud_updated_at: data.updated_at || null,
-      base_cloud_report_updated_at: data.tiktok_report_updated_at || null,
-      report_dirty: false,
-      dirty: hasLocalOnlyAssignments || hasLocalOnlyNotesOrder
-    };
     await writeSnapshot(snapshot);
     applySnapshot(snapshot);
-    if (hasLocalOnlyAssignments || hasLocalOnlyNotesOrder) scheduleSync(0);
+    if (snapshot.dirty) scheduleSync(0);
     // A cloud replacement invalidates every data-driven tab, not only the tab
     // that initiated the refresh. Each tab redraws lazily on its next visit.
     if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
@@ -276,11 +332,10 @@
       const remoteReportStamp = remoteMeta?.tiktok_report_updated_at || null;
       const baseReportStamp = local.base_cloud_report_updated_at || null;
 
-      // Cloud is authoritative if another device changed it or if an old local
-      // snapshot has no trustworthy cloud baseline. Preserve a local recovery copy.
+      // Reconcile concurrent edits per data domain. The cloud is a replica,
+      // not an unconditional authority over newer offline mutations.
       const reportVersionConflict = remoteReportStamp !== baseReportStamp;
       if ((remoteMeta && (!baseStamp || remoteStamp !== baseStamp || reportVersionConflict)) || (!remoteMeta && (baseStamp || baseReportStamp))) {
-        await preserveConflictSnapshot(local, userId);
         if (remoteMeta) await acceptCloudRow(await fetchCloudRow(), true);
         else {
           // The local copy was already preserved above. Cloud absence is
@@ -299,7 +354,7 @@
           await writeSnapshot(empty);
           applySnapshot(empty);
         }
-        setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
+        setStatus('● Konflik digabung · Data terbaru disinkronkan');
         // Keep the current screen stable; dirty tabs refresh when the user next opens them.
         return false;
       }
@@ -324,9 +379,14 @@
       // If the report request fails, the next retry will not misclassify our own main-row write as a cloud conflict.
       const mainRowSnapshot = await readSnapshot(userId);
       if (mainRowSnapshot) {
-        // Even if newer local edits arrived during the request, the cloud base
-        // now represents the uploaded version and must become their new baseline.
+        // The uploaded payload becomes the new three-way merge base, even if
+        // a newer local edit arrived while the request was in flight.
         mainRowSnapshot.base_cloud_updated_at = cloudStamp;
+        mainRowSnapshot.base_cloud_data = {
+          user_name: latest.user_name, tasks: latest.tasks,
+          progress_data: cleanProgressData(latest.progress_data),
+          tiktok_report: reportFromSnapshot(latest)
+        };
         await writeSnapshot(mainRowSnapshot);
       }
       activeBaseCloudUpdatedAt = cloudStamp;
@@ -338,6 +398,11 @@
       if (after) {
         after.base_cloud_updated_at = cloudStamp;
         after.base_cloud_report_updated_at = reportStamp;
+        after.base_cloud_data = {
+          user_name: latest.user_name, tasks: latest.tasks,
+          progress_data: cleanProgressData(latest.progress_data),
+          tiktok_report: reportFromSnapshot(latest)
+        };
         const unchangedSinceUpload = after.local_updated_at === latest.local_updated_at;
         if (unchangedSinceUpload) after.report_dirty = false;
         after.dirty = !unchangedSinceUpload;
@@ -345,6 +410,11 @@
       }
       activeBaseCloudUpdatedAt = cloudStamp;
       activeBaseCloudReportUpdatedAt = reportStamp;
+      activeBaseCloudData = {
+        user_name: latest.user_name, tasks: latest.tasks,
+        progress_data: cleanProgressData(latest.progress_data),
+        tiktok_report: reportFromSnapshot(latest)
+      };
       if (!after || after.local_updated_at === latest.local_updated_at) activeReportDirty = false;
       setStatus(after && after.dirty ? '● Menunggu Sync' : '● Cloud Synced');
       if (after && after.dirty) scheduleSync(250);
@@ -476,6 +546,7 @@
       userName = currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna';
       activeBaseCloudUpdatedAt = null;
       activeBaseCloudReportUpdatedAt = null;
+      activeBaseCloudData = null;
       activeReportDirty = false;
       activeUserId = userId;
       setStatus(navigator.onLine ? '● Menyiapkan data…' : '● Offline · Belum ada cache');
