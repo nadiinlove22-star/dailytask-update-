@@ -2226,14 +2226,14 @@
     const paidUnits=Number(performance?.paidTotals?.units)||0;
     const paidRows=Number(performance?.paidTotals?.rows)||0;
     const paidVideos=Array.isArray(performance?.paidVideos)?performance.paidVideos:[];
-    if(!performance || paidUnits<=0 || paidRows<=0 || paidVideos.length===0){
+    if(!performance || paidUnits<=0 || paidRows<=0){
       generatedPerformanceCaptions=null;
       if(preview){preview.replaceChildren();preview.classList.add('hidden');}
       if(status)status.textContent=!performance
-        ? 'Belum ada data laporan penjualan yang cocok untuk produk ini. Impor laporan TikTok terlebih dahulu; caption dan hashtag tidak dibuat.'
-        : (paidUnits<=0 || paidRows<=0
-          ? 'Produk ini belum memiliki penjualan berstatus dibayar/selesai. Belum ada video produk terjual untuk dijadikan sumber analisis, jadi caption dan hashtag tidak dibuat.'
-          : 'Ada penjualan, tetapi laporan tidak memuat ID video yang menghasilkan penjualan. Caption dan hashtag tidak dibuat karena sumber video belum bisa dipastikan.');
+        ? 'Data laporan belum terbaca. Periksa impor laporan TikTok.'
+        : (Number(performance?.totals?.rows)>0
+          ? 'Data produk ditemukan ('+Number(performance.totals.rows)+' baris), tetapi belum ada baris berstatus dibayar/selesai. Periksa status pesanan pada Laporan.'
+          : 'Belum ditemukan baris laporan yang cocok dengan nama produk Catatan ini. Periksa pencocokan nama produk di tab Laporan.');
       return;
     }
     if(typeof supabaseClient==='undefined'||!supabaseClient?.functions){if(status)status.textContent='Layanan AI belum terhubung.';return;}
