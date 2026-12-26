@@ -2449,6 +2449,7 @@
         if (currentIndex >= 0 && currentIndex < notesNow.length - 1) {
           const [copiedNote] = notesNow.splice(currentIndex, 1);
           notesNow.push(copiedNote);
+          if (typeof progressData !== 'undefined' && progressData) progressData.__notesOrder = notesNow.map(item => String(item.id));
           orderChanged = true;
           const host = $('notes-list');
           const card = host && Array.from(host.children).find(el => el.dataset && el.dataset.noteId === String(id));
@@ -2474,6 +2475,7 @@
     const j = i + direction;
     if (i < 0 || j < 0 || j >= notes.length) return;
     [notes[i], notes[j]] = [notes[j], notes[i]];
+    if (typeof progressData !== 'undefined' && progressData) progressData.__notesOrder = notes.map(item => String(item.id));
     saveNotes();
   }
   function deleteNote(id) {
