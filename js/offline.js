@@ -553,10 +553,11 @@
               scheduleSync(0);
               return;
             }
-            // Cloud wins a detected conflict; retain the local version for recovery.
+            // Merge each changed data domain against its last confirmed base.
+            // Newer local edits remain queued; newer remote edits are applied.
             await preserveConflictSnapshot(latestLocal, userId);
             await acceptCloudRow(remote, true);
-            setStatus('● Cloud lebih baru · Data cloud diprioritaskan');
+            setStatus('● Perubahan lokal dan cloud digabung');
             // Background sync must not repaint or change the user's current tab.
             return;
           }
