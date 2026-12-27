@@ -2359,10 +2359,12 @@
     const performance=typeof window.getTikTokReportPerformanceForNote==='function'?window.getTikTokReportPerformanceForNote(note.id):null;
     // Caption performance must be grounded in real paid/complete product sales.
     // Missing report data is not treated as zero and must never trigger an AI request.
+    const paidOrders=Number(performance?.paidTotals?.orders)||0;
     const paidUnits=Number(performance?.paidTotals?.units)||0;
     const paidRows=Number(performance?.paidTotals?.rows)||0;
     const paidVideos=Array.isArray(performance?.paidVideos)?performance.paidVideos:[];
-    if(!performance || paidUnits<=0 || paidRows<=0){
+    // A completed order is sufficient evidence of a sale even if the export omits quantity.
+    if(!performance || (paidOrders<=0 && paidUnits<=0) || paidRows<=0){
       generatedPerformanceCaptions=null;
       if(preview){preview.replaceChildren();preview.classList.add('hidden');}
       if(status)status.textContent=!performance
