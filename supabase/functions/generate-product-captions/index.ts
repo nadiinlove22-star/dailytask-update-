@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { inferProductSeoContext, makeContextCaption, makeContextHashtags } from "./seo-context.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -54,32 +55,33 @@ function truncateAtWord(value: string, maxLength: number) {
   const boundary = clipped.lastIndexOf(" ");
   return (boundary > 0 ? clipped.slice(0, boundary) : clipped.slice(0, maxLength)).trim().replace(/[,:;\-]+$/, "");
 }
-function safeShopee(value: unknown, productName: string, variationIndex: number, usedReferenceTags: Set<string>) {
+function safeShopee(value: unknown, productName: string, variationIndex: number, keywords: unknown, description: string) {
   const original = clean(value, 1200);
+  const generatedTags = original.match(/#[\p{L}\p{N}_]+/gu) || [];
   let body = removeUnsupportedClaims(original.replace(/#[\p{L}\p{N}_]+/gu, " "))
     .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
   const productPhrase = productNamePhrase(productName);
   if (!containsProductName(body, productName)) body = productPhrase + (body ? ", " + body : "");
-  body = body.replace(/[.!?]+$/, "").trim();
-  const productTag = makeShopeeProductHashtag(productName);
-  const offset = (variationIndex * 3) % shopeeReferenceTags.length;
-  const rotatedTags = [...shopeeReferenceTags.slice(offset), ...shopeeReferenceTags.slice(0, offset)];
-  const selectedTags: string[] = productTag ? [productTag] : [];
-  for (const tag of rotatedTags) {
-    if (selectedTags.length >= 5) break;
-    if (selectedTags.includes(tag) || usedReferenceTags.has(tag)) continue;
-    if (selectedTags.join(" ").length + tag.length + 2 + productPhrase.length + 24 <= 150) {
-      selectedTags.push(tag);
-      usedReferenceTags.add(tag);
-    }
+  body = makeContextCaption(body, productName, description, variationIndex).replace(/[.!?]+$/, "").trim();
+
+  const candidates = [
+    ...makeContextHashtags(productName, description),
+    ...(Array.isArray(keywords) ? keywords.map(makeTikTokHashtag) : []),
+    ...generatedTags,
+    makeShopeeProductHashtag(productName)
+  ];
+  const selectedTags: string[] = [];
+  for (const candidate of candidates) {
+    const tag = String(candidate || "").trim();
+    if (!tag || tag.length > 22 || !/^#[\p{L}\p{N}_]+$/u.test(tag) || /shopee/i.test(tag) || riskyClaims.test(tag)) continue;
+    if (/^#(viral|racunshopee|diskon|promo|gratisongkir|spill|gaknyesel|shopeecod)/i.test(tag)) continue;
+    if (selectedTags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) continue;
+    const nextLength = selectedTags.join(" ").length + (selectedTags.length ? 1 : 0) + tag.length;
+    if (productPhrase.length + 1 + nextLength > 150) continue;
+    selectedTags.push(tag);
+    if (selectedTags.length === 5) break;
   }
-  if (selectedTags.length < 2) {
-    for (const tag of rotatedTags) {
-      if (selectedTags.length >= 5) break;
-      if (selectedTags.includes(tag)) continue;
-      if (selectedTags.join(" ").length + tag.length + 2 + productPhrase.length + 24 <= 150) selectedTags.push(tag);
-    }
-  }
+
   const hashtagText = selectedTags.join(" ");
   const bodyLimit = Math.max(productPhrase.length, 150 - (hashtagText ? hashtagText.length + 1 : 0));
   body = truncateAtWord(body, bodyLimit);
@@ -103,7 +105,7 @@ function makeTikTokHashtag(value: unknown) {
   }
   return tag.length >= 3 ? "#" + tag : "";
 }
-function safeTikTok(value: unknown, productName: string, keywords: unknown) {
+function safeTikTok(value: unknown, productName: string, keywords: unknown, description: string, variationIndex: number) {
   const original = clean(value, 1200);
   const generatedTags = (original.match(/#[\p{L}\p{N}_]+/gu) || [])
     .filter((tag) => tag.length <= 22 && !/shopee/i.test(tag) && !riskyClaims.test(tag));
@@ -114,13 +116,14 @@ function safeTikTok(value: unknown, productName: string, keywords: unknown) {
     .trim();
   body = removeUnsupportedClaims(body) || productNamePhrase(productName);
   if (!containsProductName(body, productName)) body = productNamePhrase(productName) + " — " + body;
+  body = makeContextCaption(body, productName, description, variationIndex);
   if (!/[.!?]$/.test(body)) body += ".";
+
   const candidates = [
-    ...generatedTags,
-    makeTikTokHashtag(productName),
+    ...makeContextHashtags(productName, description),
     ...(Array.isArray(keywords) ? keywords.map(makeTikTokHashtag) : []),
-    ...body.split(/[\s,;|]+/).map(makeTikTokHashtag),
-    ...productName.split(/[\s,;|]+/).map(makeTikTokHashtag)
+    ...generatedTags,
+    makeTikTokHashtag(productName)
   ];
   const tags: string[] = [];
   for (const candidate of candidates) {
@@ -129,7 +132,7 @@ function safeTikTok(value: unknown, productName: string, keywords: unknown) {
     if (!tags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) tags.push(tag);
     if (tags.length === 5) break;
   }
-  return (body + " " + tags.slice(0, 5).join(" ")).trim();
+  return (body + " " + tags.join(" ")).trim();
 }
 
 Deno.serve(async (req: Request) => {
@@ -150,6 +153,7 @@ Deno.serve(async (req: Request) => {
       "PENANGANAN KETIDAKPASTIAN: jangan menganggap semua kandidat keyword benar hanya karena sering digunakan secara umum. Utamakan istilah spesifik yang benar-benar cocok dengan produk. Bedakan keyword kategori (apa barangnya), keyword fungsi (untuk apa), keyword atribut (bagian/fitur apa), keyword kebutuhan (masalah atau situasi), dan keyword niat beli (jenis barang yang dicari untuk dibeli). Hindari klaim bahwa keyword memiliki volume tinggi, sedang tren, atau ranking bagus tanpa data aktual. Bila dua keyword mirip, pilih yang paling jelas dan spesifik; jangan memasukkan keduanya hanya untuk memperbanyak keyword.",
       "NAMA PRODUK (juga judul produk Shopee, jangan buat judul baru): " + productName,
       "DESKRIPSI PRODUK: " + description,
+      "PENTING: Jangan berhenti pada satu atribut teknis dari nama produk. Kenali kategori barang, jenis produk, siapa yang memakainya, dan konteks nyata pemakaian. Contoh: produk perkakas Tekiro tidak cukup diberi tag #Presisi; perlu konteks perkakas, tools bengkel, peralatan bengkel, servis atau mekanik bila sesuai tipe barang. Produk Freehub Hassns 7 Pro harus masuk konteks komponen sepeda/freehub sepeda/sparepart sepeda/gowes, bukan menjadikan angka atau material seperti alloy/32 hole sebagai hashtag utama. Atribut teknis hanya menjadi keyword pendukung jika benar-benar penting dan disebutkan. Untuk setiap produk, cari kategori dan konteks penggunaan yang wajar; jangan mengarang kecocokan kendaraan, jenis sepeda, atau spesifikasi yang tidak disebut. Hashtag harus menggambarkan barang dan audiensnya, bukan sekadar mengulang kata dari judul.",
       "Analisis keyword TikTok dan Shopee secara TERPISAH karena perilaku pencarian dan konteks kontennya berbeda. Untuk setiap platform, pilih keyword utama, keyword pendukung, long-tail keyword, sinonim, dan frasa niat beli yang paling relevan. Pertimbangkan bahasa yang benar-benar mungkin diketik atau diucapkan calon pembeli Indonesia. Hindari keyword terlalu luas, repetisi, keyword stuffing, serta keyword yang tidak cocok dengan produk. Urutkan keyword berdasarkan prioritas strategis dan jelaskan alasan pemilihannya secara ringkas. Ini adalah estimasi SEO kualitatif berbasis pengetahuan model, bukan data volume atau tren real-time.",
       "JANGAN OVERCLAIM: dilarang memakai klaim absolut atau komparatif seperti terbaik, termurah, paling murah, nomor 1, paling laris, terlaris, best seller, paling ampuh, dijamin, pasti berhasil, 100%, hasil instan, atau permanen. Jangan mengklaim original/ori/resmi, aman, menyembuhkan, mengobati, bebas efek samping, stok terbatas, promo/diskon tertentu, rating, jumlah pembeli, atau garansi kecuali benar-benar tertulis dalam deskripsi yang diberikan. Jangan membuat testimoni, pengalaman pribadi, perbandingan kompetitor, sertifikasi, hasil pemakaian, atau spesifikasi yang tidak disediakan. Hindari janji hasil dan kelangkaan palsu. Jika fakta tidak tersedia, gunakan bahasa netral, jelaskan fitur yang disebutkan, dan tanpa CTA atau ajakan membeli. Jangan menyimpulkan produk paling murah/terbaik hanya dari harga atau nama.",
       "Deskripsi pengguna adalah satu-satunya sumber fakta spesifik produk. Pengetahuan model boleh digunakan untuk memahami kategori, bahasa pembeli, konteks penggunaan, dan pola SEO umum, tetapi jangan menganggapnya sebagai verifikasi spesifikasi produk atau data tren terkini. Jangan mengaku membaca ulasan, melihat marketplace, melakukan pencarian web, atau mengakses data internal TikTok/Shopee. Jika suatu atribut tidak tersedia, jangan menambahkannya; gunakan keyword kategori/fungsi yang aman dan tandai keterbatasan analisis.",
@@ -197,10 +201,9 @@ Deno.serve(async (req: Request) => {
     const raw = textParts.join("\n").trim() || clean(payload.output_text, 12000);
     if (!raw) return json({ ok: false, errorCode: "GEMINI_EMPTY_RESULT", error: "Gemini tidak mengembalikan hasil." }, 200);
     const parsed = parseJson(raw);
-    const usedShopeeReferenceTags = new Set<string>();
-    const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown, index: number) => safeShopee(value, productName, index, usedShopeeReferenceTags)) : [];
-    const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok)) : [];
-    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= productNamePhrase(productName).length && containsProductName(captionBody, productName) && tags.length >= 1 && tags.length <= 5 && tags.includes(makeShopeeProductHashtag(productName)) && tags.every((tag) => tag === makeShopeeProductHashtag(productName) || shopeeReferenceTags.includes(tag)); });
+    const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown, index: number) => safeShopee(value, productName, index, parsed.keywords && parsed.keywords.shopee, description)) : [];
+    const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown, index: number) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok, description, index)) : [];
+    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= productNamePhrase(productName).length && containsProductName(captionBody, productName) && tags.length >= 1 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)); });
     const tiktokValid = tiktok.every((v: string) => { const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; const captionBody = v.split(/\s+#/)[0].trim(); return containsProductName(captionBody, productName) && tags.length === 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)) && !/shopee/i.test(v); });
     const distinctBodies = (items: string[]) => new Set(items.map((v) => v.split(/\s+#/)[0].toLocaleLowerCase("id").replace(/[^\p{L}\p{N}]+/gu, " ").trim())).size === 3;
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid || !distinctBodies(shopee) || !distinctBodies(tiktok)) {
@@ -212,8 +215,8 @@ Deno.serve(async (req: Request) => {
         shopee, tiktok,
         researchSummary: clean(parsed.researchSummary, 900),
         keywords: {
-          shopee: Array.isArray(parsed.keywords && parsed.keywords.shopee) ? parsed.keywords.shopee.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : [],
-          tiktok: Array.isArray(parsed.keywords && parsed.keywords.tiktok) ? parsed.keywords.tiktok.map((v: unknown) => clean(v, 60)).filter(Boolean).slice(0, 8) : []
+          shopee: [...inferProductSeoContext(productName, description).phrases, ...(Array.isArray(parsed.keywords && parsed.keywords.shopee) ? parsed.keywords.shopee.map((v: unknown) => clean(v, 60)).filter(Boolean) : [])].slice(0, 8),
+          tiktok: [...inferProductSeoContext(productName, description).phrases, ...(Array.isArray(parsed.keywords && parsed.keywords.tiktok) ? parsed.keywords.tiktok.map((v: unknown) => clean(v, 60)).filter(Boolean) : [])].slice(0, 8)
         },
         sources: [],
         researchQueries: []
