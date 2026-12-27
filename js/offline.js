@@ -61,7 +61,7 @@
   function setStatus(message) {
     const el = document.getElementById('sync-status');
     if (!el) return;
-    const label = String(message || '').replace(/^●\\s*/, '').trim() || 'Status belum diketahui';
+    const label = String(message || '').replace(/^●\s*/, '').trim() || 'Status belum diketahui';
     const lower = label.toLowerCase();
     let state = 'local';
     if (/gagal|error|failed/.test(lower)) state = 'error';
