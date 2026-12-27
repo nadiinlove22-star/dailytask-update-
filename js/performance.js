@@ -50,15 +50,16 @@
       return json([typeof tasks !== 'undefined' ? tasks : [], day, day ? p[day] ?? null : null]);
     }
     if (tab === 'notes') {
-      return json([p.__notes ?? [], p.__notesOrder ?? [], p.__affiliateGridDone ?? {},
-        p.__affiliateGridSlotProducts ?? {}, p.__affiliateGridSlotNoteIds ?? {},
+      return json([p.__notes ?? [], p.__notesOrder ?? [], p.__affiliateScheduleSettings ?? {}, p.__affiliateGridDaySchedules ?? {},
+        p.__affiliateGridDone ?? {}, p.__affiliateGridSlotProducts ?? {}, p.__affiliateGridSlotNoteIds ?? {},
         p.__affiliateGridProductNoteMap ?? {}, p.__affiliateGridNoteOriginalIndexes ?? {},
+        p.__affiliateScheduleSettings ?? {}, p.__affiliateGridDaySchedules ?? {},
         p.__affiliateUploadCaptionLog ?? []]);
     }
     if (tab === 'analysis') {
       return json([p.__notes ?? [], p.__contentStock ?? {}, p.__affiliateGridDone ?? {},
         p.__affiliateGridSlotProducts ?? {}, p.__affiliateGridSlotNoteIds ?? {},
-        p.__affiliateGridProductNoteMap ?? {}]);
+        p.__affiliateGridProductNoteMap ?? {}, p.__affiliateScheduleSettings ?? {}, p.__affiliateGridDaySchedules ?? {}]);
     }
     if (tab === 'stats') return [scheduleStamp(), notesStamp(), reportStamp()].join('::');
     if (tab === 'reports') {
