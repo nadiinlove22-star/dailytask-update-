@@ -136,7 +136,9 @@
     activeBaseCloudData = snapshot.base_cloud_data && typeof snapshot.base_cloud_data === 'object' ? snapshot.base_cloud_data : null;
     activeReportDirty = !!snapshot.report_dirty;
     activeUserId = String(snapshot.user_id);
-    if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
+    // Compare data fingerprints and invalidate only tabs whose inputs really changed.
+    // A cloud sync with an identical snapshot must not force visible lists to rebuild.
+    if (window.DailyTaskPerformance) window.DailyTaskPerformance.refreshDirty();
   }
 
   function renderCurrentTab(callback) {
@@ -307,7 +309,7 @@
     if (snapshot.dirty) scheduleSync(0);
     // A cloud replacement invalidates every data-driven tab, not only the tab
     // that initiated the refresh. Each tab redraws lazily on its next visit.
-    if (window.DailyTaskPerformance) window.DailyTaskPerformance.markAllDirty();
+    if (window.DailyTaskPerformance) window.DailyTaskPerformance.refreshDirty();
     setStatus(snapshot.dirty ? '● Perubahan digabung · Menunggu Sync' : '● Cloud Synced');
     return snapshot;
   }
