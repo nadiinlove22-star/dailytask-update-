@@ -10,7 +10,7 @@ const limiterSource = source.slice(start, end);
 const limitTikTokHashtags = vm.runInNewContext(limiterSource + '\nlimitTikTokHashtags', {});
 const input = 'Produk sepeda #Satu #Dua #Tiga #Empat #Lima #Enam #Tujuh #Dua';
 const output = limitTikTokHashtags(input);
-const tags = output.match(/#[\\p{L}\\p{N}_]+/gu) || [];
+const tags = output.match(/#[\p{L}\p{N}_]+/gu) || [];
 assert.equal(tags.length, 5, 'caption TikTok must contain at most five unique hashtags');
 assert.deepEqual(tags.map(x => x.toLowerCase()), ['#satu','#dua','#tiga','#empat','#lima']);
 
