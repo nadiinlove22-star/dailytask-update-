@@ -99,7 +99,7 @@ export function makeContextCaption(value, productName, description, variationInd
   const phrase = context.phrases[variationIndex % Math.max(1, context.phrases.length)] || "";
   if (!phrase || normalize(body).includes(normalize(phrase))) return body;
   if (name && normalize(body).startsWith(normalize(name))) {
-    const rest = body.slice(name.length).replace(/^[\\s,;:—-]+/, "").trim();
+    const rest = body.slice(name.length).replace(/^[\s,;:—-]+/, "").trim();
     return [name, phrase, rest].filter(Boolean).join(", ");
   }
   return [name, phrase, body].filter(Boolean).join(", ");
