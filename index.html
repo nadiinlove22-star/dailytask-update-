@@ -10,6 +10,19 @@
     <meta name="theme-color" content="#0b1329">
 
     <style id="simple-modern-skin">
+        #sync-status.sync-status-dot {
+            display:inline-block; flex:0 0 9px; width:9px; height:9px; min-width:9px;
+            border-radius:50%; background:#64748b; border:1px solid rgba(255,255,255,.28);
+            box-shadow:0 0 0 2px rgba(100,116,139,.13); padding:0; margin:0 .35rem; cursor:help;
+        }
+        #sync-status[data-state="synced"] { background:#22c55e; box-shadow:0 0 0 2px rgba(34,197,94,.16); }
+        #sync-status[data-state="local"] { background:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.16); }
+        #sync-status[data-state="syncing"] { background:#eab308; box-shadow:0 0 0 2px rgba(234,179,8,.18); animation:sync-status-pulse 1.1s ease-in-out infinite; }
+        #sync-status[data-state="error"] { background:#ef4444; box-shadow:0 0 0 2px rgba(239,68,68,.18); }
+        #sync-status[data-state="idle"] { background:#64748b; box-shadow:0 0 0 2px rgba(100,116,139,.13); }
+        @keyframes sync-status-pulse { 50% { opacity:.45; } }
+        @media (prefers-reduced-motion: reduce) { #sync-status[data-state="syncing"] { animation:none; } }
+
         :root {
             color-scheme: dark;
             --app-bg: #101412;
@@ -151,7 +164,7 @@
                 </div>
             </div>
             <div class="flex items-center gap-1.5">
-                <span id="sync-status" class="text-[9px] text-emerald-400 font-mono bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-full">● Online</span>
+                <span id="sync-status" class="sync-status-dot" data-state="idle" role="status" aria-label="Status sinkronisasi: menunggu pemeriksaan cloud" title="Menunggu pemeriksaan cloud"></span>
                 <button type="button" onclick="openLoginModal()" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-md transition">Akun</button>
             </div>
         </div>
