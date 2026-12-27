@@ -357,6 +357,17 @@
                     </label>
                 </div>
             </div>
+            <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-3 flex flex-col gap-2">
+                <h2 class="text-xs font-bold text-white">Log Diagnostik Aplikasi</h2>
+                <p id="diagnostic-log-count" class="text-[10px] text-slate-400">Memuat catatan aktivitas…</p>
+                <div class="grid grid-cols-3 gap-2">
+                  <button id="diagnostic-log-refresh" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-[10px] font-semibold text-slate-200">Muat ulang</button>
+                  <button id="diagnostic-log-export" type="button" class="rounded-lg border border-emerald-700/40 bg-emerald-900/20 px-2 py-2 text-[10px] font-semibold text-emerald-300">Ekspor JSON</button>
+                  <button id="diagnostic-log-clear" type="button" class="rounded-lg border border-rose-700/40 bg-rose-900/20 px-2 py-2 text-[10px] font-semibold text-rose-300">Hapus log</button>
+                </div>
+                <div id="diagnostic-log-list" class="flex max-h-96 flex-col gap-1.5 overflow-y-auto"></div>
+                <p class="text-[9px] leading-snug text-slate-500">Log tersimpan lokal (maksimal 2.500 catatan). Isi kolom, password, token, dan isi permintaan pribadi tidak direkam.</p>
+            </div>
             <div class="bg-slate-900/80 border border-rose-900/50 rounded-xl p-3 flex flex-col gap-2">
                 <h2 class="text-xs font-bold text-rose-400">Zona Bahaya</h2>
                 <button type="button" onclick="resetAllData()" class="w-full bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-400 font-semibold py-2 rounded-lg text-xs transition">Reset Semua Data Akun Ini</button>
@@ -505,7 +516,8 @@
 <script src="js/ui.js?v=20261225-01"></script>
 <script src="js/advanced.js?v=20261227-12"></script>
 <script src="js/tiktok-reports.js?v=20261227-07"></script>
-<script src="js/performance.js?v=20261227-04"></script>\n<script src="js/diagnostics.js?v=20261227-01"></script>
+<script src="js/performance.js?v=20261227-04"></script>
+<script src="js/diagnostics.js?v=20261227-01"></script>
 <script src="js/app.js?v=20261222-05"></script>
 <script>
   // The Android APK contains the complete app shell and runtime libraries.
