@@ -442,8 +442,9 @@
     const units=rows.reduce((s,r)=>s+r.quantity,0);
     const gmv=rows.reduce((s,r)=>s+r.gmv,0);
     const contents=new Set(rows.map(r=>r.contentId).filter(Boolean));
-    const counts={paid:0,excluded:0,processing:0,waiting:0,other:0};
-    rows.forEach(r=>counts[statusGroup(r.status)]++);
+    const statusOrderSets={paid:new Set(),excluded:new Set(),processing:new Set(),waiting:new Set(),other:new Set()};
+    rows.forEach((r,i)=>statusOrderSets[statusGroup(r.status)].add(String(r.orderId||('row:'+i))));
+    const counts=Object.fromEntries(Object.entries(statusOrderSets).map(([key,set])=>[key,set.size]));
     const products=new Map();
     for(const r of rows){
       const matched=resolveProductNote(r.product),displayName=matched?.name||r.product;
