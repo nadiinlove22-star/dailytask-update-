@@ -41,7 +41,7 @@ const normalizerContext = {
 };
 vm.runInNewContext(
   reportSource.slice(normalizerStart, normalizerEnd) +
-  '\\nthis.normalizeRow = normalizeRow;',
+  '\nthis.normalizeRow = normalizeRow;',
   normalizerContext
 );
 const linkedRow = normalizerContext.normalizeRow({
@@ -68,7 +68,7 @@ assert.notEqual(signatureEnd, -1);
 const signatureContext = {};
 vm.runInNewContext(
   reportSource.slice(signatureStart, signatureEnd) +
-  '\\nthis.reportIndexSignature = reportIndexSignature;',
+  '\nthis.reportIndexSignature = reportIndexSignature;',
   signatureContext
 );
 const sameArray = [{ orderId: 'o1', product: 'Produk', status: 'paid', quantity: 1, gmv: 100, orderDate: '2026-01-01', raw: { Qty: '1' } }];
