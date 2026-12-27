@@ -17,6 +17,15 @@ const assignmentHandler = advanced.slice(assignmentStart, assignmentEnd);
 assert.match(assignmentHandler, /reorderRenderedNotes\(\)/);
 assert.doesNotMatch(assignmentHandler, /renderNotes\(\)|renderAnalysisTab\(\)/);
 
+// Clearing a product assignment must restore its prior Catatan position.
+assert.match(advanced, /function affiliateGridHasUpcomingAssignment\\(noteId, mapping\\)/);
+assert.match(advanced, /match\\[1\\]>=todayKey && String\\(source\\[key\\]\\)===id/);
+const restoreStart = advanced.indexOf('function affiliateGridRestoreUnassignedNote');
+const restoreEnd = advanced.indexOf('function getSortedAffiliateProductNotes', restoreStart);
+const restoreFn = advanced.slice(restoreStart, restoreEnd);
+assert.match(restoreFn, /affiliateGridHasUpcomingAssignment\\(id,mapping\\)/);
+assert.doesNotMatch(restoreFn, /Object\\.values\\(mapping\\)\\.some/);
+
 // Background cloud reconciliation must not force every tab dirty or repaint the active tab.
 assert.match(offline, /DailyTaskPerformance\.refreshDirty\(\)/);
 assert.doesNotMatch(offline, /DailyTaskPerformance\.markAllDirty\(\)/);
