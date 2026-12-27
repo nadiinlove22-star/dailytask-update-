@@ -53,7 +53,6 @@
       return json([p.__notes ?? [], p.__notesOrder ?? [], p.__affiliateScheduleSettings ?? {}, p.__affiliateGridDaySchedules ?? {},
         p.__affiliateGridDone ?? {}, p.__affiliateGridSlotProducts ?? {}, p.__affiliateGridSlotNoteIds ?? {},
         p.__affiliateGridProductNoteMap ?? {}, p.__affiliateGridNoteOriginalIndexes ?? {},
-        p.__affiliateScheduleSettings ?? {}, p.__affiliateGridDaySchedules ?? {},
         p.__affiliateUploadCaptionLog ?? []]);
     }
     if (tab === 'analysis') {
