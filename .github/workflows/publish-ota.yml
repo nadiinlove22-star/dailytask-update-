@@ -27,7 +27,8 @@ jobs:
           node --check js/advanced.js
           node --check js/tiktok-reports.js
           node --check js/app.js
-          node --check js/performance.js\n          node --check js/diagnostics.js
+          node --check js/performance.js
+          node --check js/diagnostics.js
           node --check sw.js
           node --check tests/performance-cache.test.cjs
           node --check tests/tiktok-report-date.test.cjs
