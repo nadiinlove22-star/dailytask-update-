@@ -126,10 +126,22 @@
   }
 
   function applySnapshot(snapshot) {
-    tasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
-    progressData = snapshot.progress_data && typeof snapshot.progress_data === 'object' ? { ...snapshot.progress_data } : {};
-    const report = reportFromSnapshot(snapshot);
-    if (report) progressData[TIKTOK_REPORT_KEY] = report;
+    const nextTasks = Array.isArray(snapshot.tasks) ? snapshot.tasks : [];
+    const nextProgress = cleanProgressData(snapshot.progress_data);
+    const nextReport = reportFromSnapshot(snapshot);
+    // Preserve object/array identities when the cloud payload is equivalent.
+    // This keeps mounted views and report caches stable across no-op sync checks.
+    if (!sameValue(tasks, nextTasks)) tasks = nextTasks;
+    const progressChanged = !sameValue(cleanProgressData(progressData), nextProgress);
+    const currentReport = progressData && progressData[TIKTOK_REPORT_KEY] || null;
+    const reportChanged = !sameValue(currentReport, nextReport);
+    if (progressChanged) {
+      progressData = { ...nextProgress };
+      if (nextReport) progressData[TIKTOK_REPORT_KEY] = reportChanged ? nextReport : currentReport;
+    } else if (reportChanged) {
+      if (nextReport) progressData[TIKTOK_REPORT_KEY] = nextReport;
+      else delete progressData[TIKTOK_REPORT_KEY];
+    }
     userName = snapshot.user_name || (currentUser && currentUser.email ? currentUser.email.split('@')[0] : 'Pengguna');
     activeBaseCloudUpdatedAt = snapshot.base_cloud_updated_at || null;
     activeBaseCloudReportUpdatedAt = snapshot.base_cloud_report_updated_at || null;
