@@ -1518,6 +1518,15 @@
     const productCodes=['A','B','C','D','E'].slice(0,settings.productsPerDay);
     const timeToMinutes=value=>{const p=String(value||'').split(':').map(Number);return p[0]*60+(p[1]||0);};
     const todayKey=affiliateGridDateKey(today);
+    const tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1);
+    const eligibleDateKeys=new Set([todayKey,affiliateGridDateKey(tomorrow)]);
+    const alreadyScheduled=Object.keys(mapping).find(key=>eligibleDateKeys.has(key.slice(0,10))&&String(mapping[key])===noteIdText);
+    if(alreadyScheduled){
+      const parts=alreadyScheduled.slice(0,10).split('-').map(Number);
+      const scheduledDate=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
+      say('Produk '+note.name+' sudah dijadwalkan pada '+scheduledDate.toLocaleDateString('id-ID')+'. Tidak dibuat jadwal duplikat.','text-amber-400');
+      return;
+    }
     // One recommendation must not silently assign the same product to multiple
     // product groups on the same day (or overwrite an existing manual assignment).
     for(let dayOffset=0;dayOffset<2;dayOffset++){
