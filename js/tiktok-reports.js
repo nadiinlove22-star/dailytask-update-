@@ -733,8 +733,18 @@
       if(typeof window.markTikTokReportDirty==='function') window.markTikTokReportDirty();
       say('Menyimpan dan menyinkronkan data…',false,93);
       const saved=typeof saveData==='function'?await saveData():false;
-      if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && saved!==true) say('Data terbaca, tetapi sinkronisasi cloud gagal. Periksa koneksi lalu coba impor/simpan lagi.',true);
-      else say(`Berhasil membaca ${number(incoming.length)} baris pesanan dari ${number(sourceSheets.length)} sheet. ${number(added)} baru, ${number(updated)} diperbarui; semua kolom dan data sumber disimpan.`);
+      let cloudConfirmed=false;
+      if(saved===true && currentUser && typeof supabaseClient!=='undefined' && supabaseClient){
+        say('Data aman di HP. Memastikan laporan terbaru tersimpan di cloud…',false,97);
+        if(navigator.onLine && typeof window.flushDailyTaskSync==='function'){
+          cloudConfirmed=await window.flushDailyTaskSync();
+        }
+      }
+      if(currentUser && typeof supabaseClient!=='undefined' && supabaseClient && !cloudConfirmed){
+        say('Impor tersimpan di HP, tetapi cloud belum terkonfirmasi. Jangan hapus data aplikasi; hubungkan internet lalu tekan Simpan/Sync lagi.',true);
+      }else{
+        say(`Berhasil membaca ${number(incoming.length)} baris pesanan dari ${number(sourceSheets.length)} sheet. ${number(added)} baru, ${number(updated)} diperbarui; laporan terbaru sudah tersimpan di cloud.`);
+      }
       if(progress)progress.value=100;
       render();
     }catch(err){say(err?.message||'File gagal dibaca.',true);}
