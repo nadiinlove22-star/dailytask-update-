@@ -60,7 +60,17 @@
 
   function setStatus(message) {
     const el = document.getElementById('sync-status');
-    if (el) el.innerText = message;
+    if (!el) return;
+    const label = String(message || '').replace(/^●\\s*/, '').trim() || 'Status belum diketahui';
+    const lower = label.toLowerCase();
+    let state = 'local';
+    if (/gagal|error|failed/.test(lower)) state = 'error';
+    else if (/menyinkronkan|memeriksa cloud|menyiapkan data|memulihkan cloud|proses sync/.test(lower)) state = 'syncing';
+    else if (/cloud synced|tersinkron|berhasil.*sync/.test(lower)) state = 'synced';
+    else if (/belum login/.test(lower)) state = 'idle';
+    el.dataset.state = state;
+    el.title = label;
+    el.setAttribute('aria-label', 'Status sinkronisasi: ' + label);
   }
 
   const TIKTOK_REPORT_KEY = '__tiktokAffiliateReportV1';
@@ -339,6 +349,7 @@
       const userId = String(currentUser.id);
       const local = await readSnapshot(userId);
       if (!local || !local.dirty) return true;
+      setStatus('● Menyinkronkan ke cloud');
 
       const remoteMeta = await fetchCloudMetaRow();
       const remoteStamp = remoteMeta && remoteMeta.updated_at ? remoteMeta.updated_at : null;
