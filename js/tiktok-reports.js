@@ -159,6 +159,8 @@
     const paidRows=rows.filter(r=>statusGroup(r.status)==='paid');
     const paidOrders=new Set(paidRows.map(r=>String(r.orderId||'').trim()).filter(Boolean));
     const paidUnits=paidRows.reduce((n,r)=>n+(Number(r.quantity)||0),0);
+    const paidGmv=paidRows.reduce((n,r)=>n+(Number(r.gmv)||0),0);
+    const paidEarnings=paidRows.reduce((n,r)=>n+(Number(r.finalEarnings)||Number(r.actualCommission)||Number(r.estimatedCommission)||0),0);
     const videoMap=new Map();
     for(const row of paidRows){
       const id=String(row.contentId||'').trim(); if(!id)continue;
@@ -168,7 +170,7 @@
       videoMap.set(id,video);
     }
     const paidVideos=[...videoMap.values()].map(v=>({contentId:v.contentId,url:v.url,orders:v.orders.size,units:v.units})).sort((a,b)=>b.orders-a.orders||b.units-a.units);
-    return {period:'seluruh periode laporan yang diimpor',totals:{rows:rows.length,uniqueOrders:orders.size,units,gmv,earnings},statuses,paidTotals:{orders:paidOrders.size,units:paidUnits,rows:paidRows.length,withoutVideoId:paidRows.filter(r=>!r.contentId).length},paidVideos,products:rows.length?[{name:note.name,orders:orders.size,units,gmv,earnings,paidOrders:paidOrders.size,paidUnits}]:[]};
+    return {period:'seluruh periode laporan yang diimpor',totals:{rows:rows.length,uniqueOrders:orders.size,units,gmv,earnings},statuses,paidTotals:{orders:paidOrders.size,units:paidUnits,rows:paidRows.length,gmv:paidGmv,earnings:paidEarnings,withoutVideoId:paidRows.filter(r=>!r.contentId).length},paidVideos,products:rows.length?[{name:note.name,orders:orders.size,units,gmv,earnings,paidOrders:paidOrders.size,paidUnits,lifetimeOrders:orders.size,lifetimePaidOrders:paidOrders.size,lifetimeUnits:units,lifetimePaidUnits:paidUnits,lifetimeGmv:paidGmv,lifetimeEarnings:paidEarnings,lifetimeRows:rows.length,lifetimeVideoCount:paidVideos.length}]:[]};
   };
   function statusGroup(status) {
     const s=norm(status);
