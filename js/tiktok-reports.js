@@ -95,16 +95,21 @@
   const recordKey = r => [r.orderId,r.productId||r.product,r.sku,r.contentId].map(x=>String(x||'').trim().toLowerCase()).join('|');
   function normalizeRow(row) {
     const get=f=>val(row,f);
+    const productUrlKey=findKey(row,aliases.productUrl,'productUrl');
+    // XLSX hyperlink targets are stored beside the displayed cell value as "<header> URL".
+    // Prefer the actual target so labels such as "Lihat Produk" do not discard the link.
+    const productUrlValue=(productUrlKey && row[productUrlKey+' URL']) || get('productUrl');
+    const rawQuantity=get('quantity');
     return {
       orderId:String(get('orderId')||'').trim(),
       product:String(get('product')||'Produk tidak diketahui').trim(),
       productId:String(get('productId')||'').trim(),
-      productUrl:safeTikTokUrl(get('productUrl')),
+      productUrl:safeTikTokUrl(productUrlValue),
       sku:String(get('sku')||'').trim(),
       contentId:String(get('contentId')||'').trim(),
       orderType:String(get('orderType')||'Tidak diketahui').trim(),
       status:String(get('status')||'Tidak diketahui').trim(),
-      gmv:numeric(get('gmv')), quantity:Math.max(0,numeric(get('quantity'))||1),
+      gmv:numeric(get('gmv')), quantity:rawQuantity===null||rawQuantity===undefined||String(rawQuantity).trim()===''?0:Math.max(0,numeric(rawQuantity)),
       commissionRate:numeric(get('commissionRate')),
       estimatedCommission:numeric(get('estimatedCommission')),
       actualCommission:numeric(get('actualCommission')),
@@ -259,9 +264,22 @@
   // Cache tanggal divalidasi dari isi kolom tanggal, bukan hanya identitas array.
   // Ini mencegah laporan tahunan memakai tanggal lama bila baris diperbarui in-place.
   let datedRowsCache = { rows: null, value: null };
-  let reportIndexCache = { rows: null, value: null };
+  let reportIndexCache = { rows: null, signature: null, value: null };
+  function reportIndexSignature(report, allRows) {
+    // Include every normalized field used by aggregates/dates plus raw header names.
+    // This catches edits made in-place to an existing rows array.
+    return JSON.stringify([
+      report.headers||[],
+      allRows.map(r=>[
+        r.orderId,r.product,r.status,r.quantity,r.gmv,r.finalEarnings,
+        r.actualCommission,r.estimatedCommission,r.orderDate,
+        Object.keys(r.raw||{}).sort()
+      ])
+    ]);
+  }
   function getReportIndex(report, allRows) {
-    if(reportIndexCache.rows===allRows) return reportIndexCache.value;
+    const signature=reportIndexSignature(report,allRows);
+    if(reportIndexCache.rows===allRows && reportIndexCache.signature===signature) return reportIndexCache.value;
     const datedRows=allRows.map(r=>({...r,_reportDate:parseReportDate(r.orderDate)}));
     const validDates=datedRows.filter(r=>r._reportDate);
     let latestDate=null; const yearsSet=new Set(); const byDate=new Map();
@@ -284,7 +302,7 @@
     const sourceKeys=[...sourceKeySet].filter(k=>!/^__source/i.test(k));
     const value={datedRows,validDates,latestDate,years:[...yearsSet].sort((a,b)=>b-a),byDate,importedDates,sourceKeys,totals,
       latestLabel:latestDate?latestDate.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'}):'Tanggal pesanan tidak tersedia di file'};
-    reportIndexCache={rows:allRows,value}; datedRowsCache={rows:allRows,value:datedRows};
+    reportIndexCache={rows:allRows,signature,value}; datedRowsCache={rows:allRows,value:datedRows};
     return value;
   }
   let lastRenderedReportState = null;
@@ -737,6 +755,9 @@
           for(const field of ['productId','productUrl','sku','contentId','orderType','status','store']){
             if(!String(merged[field]??'').trim()&&String(previous[field]??'').trim())merged[field]=previous[field];
           }
+          // An export that omits Quantity must not erase a previously known quantity.
+          const quantityKey=findKey(r.raw,aliases.quantity,'quantity');
+          if((!quantityKey || String(r.raw[quantityKey]??'').trim()==='') && Number(previous.quantity)>0) merged.quantity=previous.quantity;
           map.set(k,merged);
         }else{added++;map.set(k,r);}
       }
