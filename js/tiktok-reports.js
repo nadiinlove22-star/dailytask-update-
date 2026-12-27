@@ -395,8 +395,9 @@
     const matchFingerprint=reportMatchFingerprint(uniqueProductNames,notes);
     const aiMatchCache=progressData?.__tiktokReportAiMatches;
     const uploadLogs=Array.isArray(progressData?.__affiliateUploadCaptionLog)?progressData.__affiliateUploadCaptionLog:[];
-    const renderState={rows:allRows,matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,contentFilter:reportContentFilter,statusFilter:reportStatusFilter,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
+    const renderState={rows:allRows,rowSignature:reportIndexSignature(report,allRows),matchFingerprint,period:reportPeriod,date:reportSpecificDate,year:reportYear,performance:reportShowPerformance,contentFilter:reportContentFilter,statusFilter:reportStatusFilter,aiCache:aiMatchCache,uploadLogs,length:uploadLogs.length,lastUpload:uploadLogs[uploadLogs.length-1],hostChildren:host.childElementCount};
     if(lastRenderedReportState && lastRenderedReportState.rows===renderState.rows &&
+      lastRenderedReportState.rowSignature===renderState.rowSignature &&
       lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
       lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
       lastRenderedReportState.year===renderState.year && lastRenderedReportState.performance===renderState.performance &&
