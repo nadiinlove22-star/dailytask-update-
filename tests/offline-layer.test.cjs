@@ -20,21 +20,23 @@ global.renderAffiliateSchedule = () => { hiddenTabRenderCalls.schedule++; };
 let cloudRow = null;
 const upserts = [];
 global.supabaseClient = {
-  from: () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: cloudRow, error: null }) }) }),
+  from: table => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => ({
+          data: table === 'user_data' ? cloudRow : null,
+          error: null
+        })
+      })
+    }),
     upsert: async payload => {
+      if (table !== 'user_data') return { error: null };
       upserts.push(payload);
-      cloudRow = { ...payload, updated_at: payload.updated_at || '2026-12-21T00:00:00.000Z' };
+      cloudRow = { ...payload, updated_at: payload.updated_at || new Date().toISOString() };
       return { error: null };
-    }
+    },
+    delete: () => ({ eq: async () => ({ error: null }) })
   })
-};
-global.saveData = async () => {
-  const { error } = await supabaseClient.from('user_data').upsert({
-    user_id: currentUser.id, user_name: userName, tasks, progress_data: progressData,
-    updated_at: new Date().toISOString()
-  }, { onConflict: 'user_id' });
-  return !error;
 };
 const listeners = {};
 global.addEventListener = (name, fn) => { (listeners[name] ||= []).push(fn); };
@@ -54,58 +56,73 @@ async function readStored() {
     req.onerror = () => reject(req.error);
   });
 }
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 (async () => {
+  // First local commit creates the durable cache before any cloud row exists.
+  assert.equal(await window.saveData(), true);
+  assert.equal((await readStored()).dirty, true);
+  tasks = [];
+  progressData = {};
   await window.loadDataFromSupabase();
-  assert.equal(tasks[0].title, 'Tes offline');
+  assert.equal(tasks[0].title, 'Tes offline', 'initial local snapshot must restore');
   assert.ok(hiddenTabRenderCalls.tasks > 0, 'active tab should be refreshed');
   assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
     'loading data should not render hidden tabs');
 
+  // Offline edits remain durable and queued for reconciliation, not discarded.
   tasks = [{ id: 'task-local', title: 'Perubahan offline sementara' }];
   progressData = { offline: true };
   assert.equal(await window.saveData(), true);
   const local = await readStored();
-  assert.equal(local.dirty, false, 'offline snapshot must never be queued for blind cloud upload');
+  assert.equal(local.dirty, true, 'offline changes must remain queued for later sync');
 
   tasks = [];
   progressData = {};
   await window.loadDataFromSupabase();
-  assert.equal(tasks[0].title, 'Perubahan offline sementara', 'offline cache may be shown while offline');
+  assert.equal(tasks[0].title, 'Perubahan offline sementara', 'offline cache must restore the newest local edit');
 
+  // Reconnection drains the queued local snapshot to the cloud.
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
   dispatchEvent({ type: 'online' });
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(upserts.length, 0, 'reconnection must not upload offline cache automatically');
+  await wait(450);
+  assert.ok(upserts.length >= 1, 'reconnection should sync queued local changes');
+  assert.equal(cloudRow.tasks[0].title, 'Perubahan offline sementara');
+  assert.equal((await readStored()).dirty, false, 'successful cloud sync clears the dirty flag');
 
+  // A newer cloud edit is reconciled and rendered without refreshing hidden tabs.
   cloudRow = {
     user_id: currentUser.id, user_name: 'Tester',
-    tasks: [{ id: 'cloud-task', title: 'Data resmi Supabase' }],
-    progress_data: { cloud: true }, updated_at: '2026-12-21T01:00:00.000Z'
+    tasks: [{ id: 'cloud-task', title: 'Data cloud terbaru' }],
+    progress_data: { cloud: true },
+    updated_at: '2026-12-22T01:00:00.000Z'
   };
   await window.loadDataFromSupabase();
-  assert.equal(tasks[0].title, 'Data resmi Supabase', 'cloud must replace stale local cache when online');
+  await wait(40);
+  assert.equal(tasks[0].title, 'Data cloud terbaru', 'newer cloud data must be applied when local data is clean');
   assert.equal(progressData.cloud, true);
   assert.equal((await readStored()).dirty, false);
 
-  tasks = [{ id: 'cloud-edit', title: 'Simpan langsung ke cloud' }];
+  // Online save is committed locally first, then confirmed by an explicit sync.
+  tasks = [{ id: 'cloud-edit', title: 'Simpan perubahan terbaru' }];
   progressData = { saved: true };
-  assert.equal(await window.saveData(), true, 'online save should use the original cloud writer');
-  assert.equal(cloudRow.tasks[0].title, 'Simpan langsung ke cloud');
+  assert.equal(await window.saveData(), true, 'online save should commit to local storage');
+  assert.equal(await window.flushDailyTaskSync(), true, 'explicit sync should confirm the cloud write');
+  assert.equal(cloudRow.tasks[0].title, 'Simpan perubahan terbaru');
   assert.equal((await readStored()).dirty, false);
 
   cloudRow = {
     ...cloudRow,
     tasks: [{ id: 'newer-cloud', title: 'Cloud diperbarui dari perangkat lain' }],
     progress_data: { newest: true },
-    updated_at: '2026-12-22T01:00:00.000Z'
+    updated_at: '2026-12-23T01:00:00.000Z'
   };
   await window.loadDataFromSupabase();
-  assert.equal(tasks[0].title, 'Cloud diperbarui dari perangkat lain',
-    'newer cloud data must always win over a stale local snapshot');
+  await wait(40);
+  assert.equal(tasks[0].title, 'Cloud diperbarui dari perangkat lain');
   assert.equal(progressData.newest, true);
 
   assert.equal(hiddenTabRenderCalls.notes + hiddenTabRenderCalls.analysis + hiddenTabRenderCalls.schedule, 0,
     'cloud refresh should not render hidden tabs');
-  process.stdout.write('PASS: cloud-first loading, direct online saves, offline display-only cache, and no blind offline upload\\n');
+  process.stdout.write('PASS: durable local-first saves, queued offline sync, cloud reconciliation, and lazy active-tab rendering\\n');
 })().catch(error => { console.error(error); process.exitCode = 1; });
