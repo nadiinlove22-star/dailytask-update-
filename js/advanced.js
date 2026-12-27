@@ -1867,6 +1867,7 @@
       if(dateKey===affiliateGridDateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-1,12))) tr.dataset.affiliateYesterday='true';
       if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
+      dateCell.dataset.affiliateDateKey=dateKey;
       dateCell.className='sticky left-0 z-10 border border-slate-800 px-1 py-1 text-left text-[9px] font-semibold leading-tight text-slate-200'; dateCell.style.width=dateColWidth+'px'; dateCell.style.minWidth=dateColWidth+'px'; dateCell.style.maxWidth=dateColWidth+'px';
       const isChosenDay=window.__affiliateCalendarUserSelected&&window.__affiliateCalendarSelected===dateKey;
       dateCell.style.background=isChosenDay?'#0f766e':(isToday?'#14532d':'#1f2937');
@@ -1945,7 +1946,7 @@
         b.style.background=key===selected?'#065f46':count?'#123d2c':'#111827';
         b.style.color='#f8fafc';
         b.innerHTML='<span class="font-bold">'+day+'</span><span class="mt-0.5 text-[9px]" style="color:'+(count?'#6ee7b7':'#64748b')+'">'+(count?count+' video':'—')+'</span>';
-        b.addEventListener('click',()=>{window.__affiliateCalendarSelected=key;renderCalendar();});
+        b.addEventListener('click',()=>{window.__affiliateCalendarSelected=key;window.__affiliateCalendarUserSelected=true;renderCalendar();body.querySelectorAll('[data-affiliate-date-key]').forEach(cell=>{const chosen=cell.dataset.affiliateDateKey===key;const isToday=cell.parentElement&&cell.parentElement.dataset.affiliateToday==='true';cell.style.background=chosen?'#0f766e':(isToday?'#14532d':'#1f2937');cell.style.outline=chosen?'2px solid #6ee7b7':'';cell.style.outlineOffset=chosen?'-2px':'';if(chosen)cell.setAttribute('aria-selected','true');else cell.removeAttribute('aria-selected');});document.querySelectorAll('[data-affiliate-schedule-button]').forEach(button=>{button.disabled=false;button.title='Jadwalkan ke hari yang dipilih';});});
         host.appendChild(b);
       }
       const parts=selected.split('-').map(Number), date=new Date(parts[0],parts[1]-1,parts[2],12);
