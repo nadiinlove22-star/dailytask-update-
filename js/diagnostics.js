@@ -13,7 +13,7 @@
   let lastTapAt = 0;
   const now = () => new Date().toISOString();
   const safe = value => {
-    try { return String(value == null ? '' : value).replace(/\\s+/g, ' ').slice(0, 180); }
+    try { return String(value == null ? '' : value).replace(/\s+/g, ' ').slice(0, 180); }
     catch (_) { return ''; }
   };
   const read = () => {
@@ -47,7 +47,7 @@
   const label = el => {
     if (!el) return '';
     return safe(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText || el.textContent || el.id || el.tagName)
-      .replace(/\\s+/g,' ').trim().slice(0,90);
+      .replace(/\s+/g,' ').trim().slice(0,90);
   };
   const api = {
     record,
