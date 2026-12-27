@@ -1256,18 +1256,20 @@
     if(!select || !select.isConnected) return;
     const selected=select.value;
     const notes=getSortedAffiliateProductNotes();
-    select.replaceChildren();
-    const placeholder=document.createElement('option');
-    placeholder.value=''; placeholder.textContent='Pilih produk dari Catatan';
-    select.appendChild(placeholder);
-    notes.forEach(note=>{
+    // Do not touch the native select when its options are already current.
+    // Replacing identical options can flash the popup and interrupt touch selection in Android WebView.
+    const expected=[['','Pilih produk dari Catatan'],...notes.map(note=>[String(note.id),String(note.name||'Catatan tanpa nama')])];
+    const unchanged=select.options.length===expected.length && expected.every((item,index)=>
+      select.options[index].value===item[0] && select.options[index].textContent===item[1]
+    );
+    if(unchanged) return;
+    const fragment=document.createDocumentFragment();
+    expected.forEach(([value,label])=>{
       const opt=document.createElement('option');
-      opt.value=String(note.id);
-      opt.textContent=String(note.name||'Catatan tanpa nama');
-      select.appendChild(opt);
+      opt.value=value; opt.textContent=label; fragment.appendChild(opt);
     });
-    if(notes.some(note=>String(note.id)===selected)) select.value=selected;
-    else select.value='';
+    select.replaceChildren(fragment);
+    select.value=expected.some(item=>item[0]===selected)?selected:'';
   }
   function showAffiliateProductAssignment(dateKey, productCode) {
     const host=$('affiliate-product-detail-times');
@@ -1318,8 +1320,9 @@
       } else {
         status.textContent=next?'Tersimpan di cloud: '+(latestNotes.find(n=>String(n.id)===next)?.name||'Produk'):'Hubungan produk dihapus dan tersinkron.';
       }
-      renderNotes();
-      if(typeof renderAnalysisTab==='function') renderAnalysisTab();
+      // Only reorder existing Catatan cards. Do not rebuild the whole list or Analysis
+      // after a dropdown choice; the stock/analysis data did not change.
+      reorderRenderedNotes();
     });
     wrap.append(label,select,status); host.prepend(wrap);
     refreshAffiliateProductAssignmentOptions(select);
@@ -1609,7 +1612,7 @@
       renderNotes();
       return;
     }
-    renderNotes();
+    reorderRenderedNotes();
     window.__affiliateGridSelected={dateKey,productCode:chosen.code,itemKey:dateKey+'_'+chosen.time};
     renderAffiliateSchedule();
     showAffiliateProductTimes(dateKey,chosen.code);
@@ -2054,13 +2057,35 @@
     }
     renderNotes();
   }
+  let notesDomStamp = null;
+  function notesRenderStamp(notes, uploadCountByNote) {
+    return JSON.stringify([notes,Array.from(uploadCountByNote.entries())]);
+  }
+  function reorderRenderedNotes() {
+    const host=$('notes-list');
+    if(!host) return;
+    const notes=getNotes();
+    const cards=new Map(Array.from(host.querySelectorAll('[data-note-id]')).map(card=>[String(card.dataset.noteId),card]));
+    if(notes.length && notes.every(note=>cards.has(String(note.id)))) {
+      const fragment=document.createDocumentFragment();
+      notes.forEach(note=>fragment.appendChild(cards.get(String(note.id))));
+      host.appendChild(fragment);
+      const counts=buildAffiliateUploadCountByNote();
+      notesDomStamp=notesRenderStamp(notes,counts);
+    }
+  }
   function renderNotes() {
     const host = $('notes-list');
     if (!host) return;
-    host.innerHTML = '';
     const notes = getNotes();
     // Satu kali scan untuk seluruh produk; jangan memindai ulang riwayat per kartu.
     const uploadCountByNote = buildAffiliateUploadCountByNote();
+    const nextStamp=notesRenderStamp(notes,uploadCountByNote);
+    if(notesDomStamp===nextStamp && host.childElementCount) {
+      refreshAffiliateProductAssignmentOptions();
+      return;
+    }
+    host.innerHTML = '';
     if (!notes.length) {
       const empty = document.createElement('div');
       empty.className = 'rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-6 text-center';
@@ -2160,6 +2185,7 @@
       fragment.appendChild(card);
     });
     host.appendChild(fragment);
+    notesDomStamp=nextStamp;
     refreshAffiliateProductAssignmentOptions();
   }
   let editingNoteId = null;
