@@ -1509,89 +1509,66 @@
   async function scheduleAffiliateRecommendation(noteId) {
     const note=getNotes().find(n=>String(n.id)===String(noteId));
     if(!note){say('Produk tidak ditemukan di Catatan.','text-rose-400');return;}
+    if(!window.__affiliateCalendarUserSelected||!window.__affiliateCalendarSelected){
+      say('Pilih hari terlebih dahulu di Jadwal Upload, lalu tekan Jadwalkan lagi.','text-amber-400');
+      return;
+    }
     configureAffiliateSchedule();
-    const now=new Date();
-    const today=new Date(now);today.setHours(0,0,0,0);
-    const done=affiliateGridDoneData(), mapping=affiliateGridProductNoteMap();
+    const dateKey=String(window.__affiliateCalendarSelected);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)){
+      say('Hari pilihan tidak valid. Pilih ulang tanggal di Jadwal Upload.','text-rose-400');return;
+    }
+    const parts=dateKey.split('-').map(Number);
+    const date=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
+    const dayIndex=Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000));
+    const times=affiliateGridTimesForDate(dateKey);
+    const sequence=affiliateGridSequenceForDate(dateKey,dayIndex);
+    const mapping=affiliateGridProductNoteMap(),done=affiliateGridDoneData(),savedProducts=affiliateGridSlotProducts();
     const noteIdText=String(noteId);
-    const settings=affiliateScheduleSettings();
-    const productCodes=['A','B','C','D','E'].slice(0,settings.productsPerDay);
-    const timeToMinutes=value=>{const p=String(value||'').split(':').map(Number);return p[0]*60+(p[1]||0);};
-    const todayKey=affiliateGridDateKey(today);
-    const tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1);
-    const eligibleDateKeys=new Set([todayKey,affiliateGridDateKey(tomorrow)]);
-    const alreadyScheduled=Object.keys(mapping).find(key=>eligibleDateKeys.has(key.slice(0,10))&&String(mapping[key])===noteIdText);
-    if(alreadyScheduled){
-      const parts=alreadyScheduled.slice(0,10).split('-').map(Number);
-      const scheduledDate=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
-      say('Produk '+note.name+' sudah dijadwalkan pada '+scheduledDate.toLocaleDateString('id-ID')+'. Tidak dibuat jadwal duplikat.','text-amber-400');
-      return;
+    const dayAssignments=Object.keys(mapping).filter(key=>key.startsWith(dateKey+'_')&&mapping[key]);
+    const duplicate=dayAssignments.find(key=>String(mapping[key])===noteIdText);
+    if(duplicate){
+      say('Produk '+note.name+' sudah terjadwal pada hari ini. Tidak dibuat duplikat.','text-amber-400');return;
     }
-    // One recommendation must not silently assign the same product to multiple
-    // product groups on the same day (or overwrite an existing manual assignment).
-    for(let dayOffset=0;dayOffset<2;dayOffset++){
-      const date=new Date(today);date.setDate(today.getDate()+dayOffset);
-      const dateKey=affiliateGridDateKey(date);
-      const dayIndex=Math.max(0,Math.floor((date.getTime()-affiliateGridStartDate().getTime())/86400000));
-      const times=affiliateGridTimesForDate(dateKey);
-      const sequence=affiliateGridSequenceForDate(dateKey,dayIndex);
-      const assignments=Object.keys(mapping)
-        .filter(key=>key.startsWith(dateKey+'_')&&mapping[key])
-        .map(key=>({key,code:key.slice(dateKey.length+1),noteId:String(mapping[key])}));
-      const sameProduct=assignments.find(item=>item.noteId===noteIdText);
-      if(sameProduct){
-        say('Produk '+note.name+' sudah dijadwalkan pada '+date.toLocaleDateString('id-ID')+' (produk '+sameProduct.code+'). Tidak dibuat jadwal duplikat.','text-amber-400');
-        return;
-      }
-      const assignedCodes=new Set(assignments.map(item=>item.code));
-      const minTime=dayOffset===0?now.getHours()*60+now.getMinutes():0;
-      const candidates=productCodes.map((code,index)=>{
-        if(assignedCodes.has(code))return null;
-        const positions=[];
-        sequence.forEach((plannedCode,slot)=>{
-          if(plannedCode!==code||!times[slot])return;
-          const itemKey=dateKey+'_'+times[slot];
-          if(timeToMinutes(times[slot])>=minTime&&done[itemKey]!==true)positions.push(slot);
-        });
-        if(!positions.length)return null;
-        // The generated sequence already alternates product codes. Prefer the
-        // code with the most remaining usable video slots; deterministic tie-break
-        // spreads new assignments through the day's sequence.
-        const firstPosition=positions[0];
-        const assignedPositions=[];
-        sequence.forEach((plannedCode,slot)=>{
-          if(assignedCodes.has(plannedCode))assignedPositions.push(slot);
-        });
-        const nearestAssigned=assignedPositions.length
-          ?Math.min(...assignedPositions.map(pos=>Math.abs(pos-firstPosition)))
-          :sequence.length;
-        const score=positions.length*100+nearestAssigned*2-index*0.01;
-        return {code,positions,score,firstPosition};
-      }).filter(Boolean).sort((a,b)=>b.score-a.score||a.firstPosition-b.firstPosition);
-      const chosen=candidates[0];
-      if(!chosen)continue;
-      const assignmentKey=dateKey+'_'+chosen.code;
-      // Recheck immediately before writing so an existing/manual selection is never replaced.
-      if(mapping[assignmentKey]){
-        say('Slot produk '+chosen.code+' baru saja terisi. Jadwal tidak diubah.','text-amber-400');
-        return;
-      }
-      mapping[assignmentKey]=noteIdText;
-      const saved=typeof saveData==='function'?await saveData():false;
-      if(saved!==true){
-        if(String(mapping[assignmentKey])===noteIdText)delete mapping[assignmentKey];
-        say('Gagal menyimpan jadwal. Pilihan sebelumnya tetap dipertahankan. Coba lagi.','text-rose-400');
-        return;
-      }
-      const selectedTime=times[chosen.firstPosition];
-      window.__affiliateGridSelected={dateKey,productCode:chosen.code,itemKey:dateKey+'_'+selectedTime};
-      renderAffiliateSchedule();
-      showAffiliateProductTimes(dateKey,chosen.code);
-      showAffiliateProductAssignment(dateKey,chosen.code);
-      say('Produk dijadwalkan: '+note.name+' · '+date.toLocaleDateString('id-ID')+' · '+chosen.positions.length+' slot tersisa mulai '+selectedTime+'.','text-emerald-400');
-      return;
+    const occupiedCodes=new Set(dayAssignments.map(key=>key.slice(dateKey.length+1)));
+    // Completed slots are immutable too, including historical/manual slots whose
+    // Catatan mapping may not exist in the current assignment map.
+    sequence.forEach((code,slot)=>{
+      const time=times[slot];if(!time)return;
+      const itemKey=dateKey+'_'+time;
+      if(done[itemKey]===true)occupiedCodes.add(savedProducts[itemKey]||code);
+    });
+    // Walk the actual upload sequence from earliest to latest. The sequence
+    // naturally wraps E -> A; only an entirely free product group can be assigned.
+    let chosen=null;
+    for(let slot=0;slot<Math.min(times.length,sequence.length);slot++){
+      const code=sequence[slot];
+      if(!['A','B','C','D','E'].includes(code)||occupiedCodes.has(code))continue;
+      const hasOpenSlot=sequence.some((planned,index)=>{
+        if(planned!==code||!times[index])return false;
+        const itemKey=dateKey+'_'+times[index];
+        return done[itemKey]!==true;
+      });
+      if(hasOpenSlot){chosen={code,slot,time:times[slot]};break;}
     }
-    say('Slot hari ini sudah terisi atau lewat. Tidak ada slot kosong yang cocok hari ini maupun besok.','text-amber-400');
+    if(!chosen){
+      say('Jadwal '+date.toLocaleDateString('id-ID')+' sudah penuh. Tidak ada slot kosong; jadwal yang ada tidak diubah.','text-amber-400');return;
+    }
+    const assignmentKey=dateKey+'_'+chosen.code;
+    if(mapping[assignmentKey]){
+      say('Slot produk '+chosen.code+' sudah terisi. Jadwal tidak ditimpa.','text-amber-400');return;
+    }
+    mapping[assignmentKey]=noteIdText;
+    const saved=typeof saveData==='function'?await saveData():false;
+    if(saved!==true){
+      if(String(mapping[assignmentKey])===noteIdText)delete mapping[assignmentKey];
+      say('Gagal menyimpan jadwal. Pilihan sebelumnya tetap dipertahankan. Coba lagi.','text-rose-400');return;
+    }
+    window.__affiliateGridSelected={dateKey,productCode:chosen.code,itemKey:dateKey+'_'+chosen.time};
+    renderAffiliateSchedule();
+    showAffiliateProductTimes(dateKey,chosen.code);
+    showAffiliateProductAssignment(dateKey,chosen.code);
+    say('Produk '+note.name+' masuk ke '+chosen.code+' · '+date.toLocaleDateString('id-ID')+' · mulai '+chosen.time+'.','text-emerald-400');
   }
   function renderAffiliateRecommendations(section, precomputedResult, refreshSummary) {
     let panel=$('affiliate-ai-recommendations');
@@ -1763,7 +1740,9 @@
         item.videoIds.forEach((v,vi)=>{const link=document.createElement('button');link.type='button';link.className='rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300';link.textContent='Video '+(vi+1)+' · '+v.orders+' pesanan';link.title='Lihat pesanan video ini di Laporan';link.title='Buka video ini langsung di TikTok';link.addEventListener('click',()=>{if(typeof window.openTikTokContentById==='function')window.openTikTokContentById(v.id);});video.appendChild(link);});
         info.appendChild(video);
       }
-      const button=document.createElement('button');button.type='button';button.className='shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[9px] font-bold text-white';button.textContent='Jadwalkan';
+      const button=document.createElement('button');button.type='button';button.dataset.affiliateScheduleButton='true';button.className='shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[9px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40';button.textContent='Jadwalkan';
+      button.disabled=!(window.__affiliateCalendarUserSelected&&window.__affiliateCalendarSelected);
+      button.title=button.disabled?'Pilih hari di Jadwal Upload terlebih dahulu':'Jadwalkan ke hari yang dipilih';
       button.addEventListener('click',()=>scheduleAffiliateRecommendation(item.id));
       row.append(number,info,button);panel.appendChild(row);
     });
@@ -1893,7 +1872,7 @@
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       dateCell.style.cursor='pointer';
       dateCell.title='Ketuk untuk melihat semua jam upload tanggal ini';
-      dateCell.addEventListener('click',()=>showAffiliateDayTimes(dateKey));
+      dateCell.addEventListener('click',()=>{window.__affiliateCalendarSelected=dateKey;window.__affiliateCalendarUserSelected=true;document.querySelectorAll('[data-affiliate-schedule-button]').forEach(button=>{button.disabled=false;button.title='Jadwalkan ke hari yang dipilih';});showAffiliateDayTimes(dateKey);});
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
       for(let slot=0;slot<maxSlots;slot++){
