@@ -53,6 +53,11 @@ assert.doesNotMatch(advanced, /\bensureReminderSettings\s*\(/, 'removed reminder
 assert.doesNotMatch(advanced, /\bcheckReminders\s*\(/, 'missing reminder global must never be called directly');
 assert.match(advanced, /typeof window\.checkReminders === 'function'/);
 assert.match(advanced, /runInitStep\('tab analisa'/);
-assert.match(advanced, /runInitStep\('tab jadwal'/);
+// Jadwal is intentionally lazy-rendered on first visit; startup must not eagerly initialize it.
+assert.match(advanced, /Jadwal is rendered lazily on first visit/);
+assert.match(advanced, /affiliate-schedule-date/);
+assert.match(advanced, /runInitStep\('refresh jadwal', renderAffiliateSchedule\)/);
+assert.match(advanced, /function renderAffiliateSchedule\s*\(/);
+assert.doesNotMatch(advanced, /runInitStep\('tab jadwal'/, 'Jadwal must stay lazy to avoid startup work');
 
 console.log('Security and no-gallery regression checks passed.');
