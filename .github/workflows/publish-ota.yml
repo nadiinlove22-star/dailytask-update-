@@ -38,6 +38,8 @@ jobs:
           node tests/affiliate-note-caption.test.cjs
           node --check tests/ui-flicker-regression.test.cjs
           node tests/ui-flicker-regression.test.cjs
+          node --check tests/product-seo-context.test.cjs
+          node tests/product-seo-context.test.cjs
 
       - name: Assemble OTA web package
         run: |
