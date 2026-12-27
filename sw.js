@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-task-shell-v56';
+const CACHE_NAME = 'daily-task-shell-v57';
 const CORE_ASSETS = [
   './',
   './index.html',
