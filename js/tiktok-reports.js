@@ -380,7 +380,7 @@
       lastRenderedReportState.matchFingerprint===renderState.matchFingerprint &&
       lastRenderedReportState.period===renderState.period && lastRenderedReportState.date===renderState.date &&
       lastRenderedReportState.year===renderState.year && lastRenderedReportState.performance===renderState.performance &&
-      lastRenderedReportState.aiCache===renderState.aiCache && lastRenderedReportState.uploadLogs===renderState.uploadLogs &&
+      lastRenderedReportState.statusFilter===renderState.statusFilter && lastRenderedReportState.aiCache===renderState.aiCache && lastRenderedReportState.uploadLogs===renderState.uploadLogs &&
       lastRenderedReportState.length===renderState.length && lastRenderedReportState.lastUpload===renderState.lastUpload &&
       lastRenderedReportState.hostChildren===renderState.hostChildren) return;
     if(notes.length && aiMatchCache?.fingerprint!==matchFingerprint) Promise.resolve().then(()=>matchReportProductsWithAI(false));
