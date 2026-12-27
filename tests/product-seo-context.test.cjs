@@ -31,5 +31,8 @@ const fs = require('node:fs');
   assert.ok(edge.includes('productAnalysis: {'), 'response must expose structured product analysis');
   assert.ok(edge.includes('referenceTagOffset(productName)'), 'all ten Shopee reference tags must rotate across products and variants');
   assert.ok(edge.includes('hasForeignPlatformTerm(v, "shopee")'), 'TikTok output must reject Shopee terms');
+  assert.ok(edge.includes('function meaningfullyDistinct(items: string[], productName: string)'), 'three caption variants must be checked for meaningful keyword differences');
+  assert.ok(edge.includes('minimal dua keyword isi yang berbeda'), 'AI prompt must require different content keywords for each variant');
+  assert.ok(edge.includes('meaningfullyDistinct(items, productName)'), 'near-duplicate caption bodies must be rejected');
   console.log('Product SEO category and hashtag context tests passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
