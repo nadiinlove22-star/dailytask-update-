@@ -2348,14 +2348,22 @@
     const status=$('note-performance-status'), preview=$('note-performance-preview'), button=$('note-performance-analyze');
     const note=getNotes().find(n=>String(n.id)===String(editingNoteId));
     if(!note){if(status)status.textContent='Simpan catatan ini terlebih dahulu agar log caption bisa dikaitkan.';return;}
-    const history=affiliateUploadCaptionLog().filter(x=>String(x.noteId)===String(note.id)&&x.caption&&x.captureStatus==='caption_captured').slice(-80);
-    const currentSamples=[
-      ...[1,2,3].map(i=>({platform:'shopee',caption:String($('note-editor-content'+(i===1?'':'-'+i))?.value||'').trim(),dateKey:'Saat ini',time:'',variationIndex:i-1})),
-      ...[1,2,3].map(i=>({platform:'tiktok',caption:String($('note-editor-tiktok-'+i)?.value||'').trim(),dateKey:'Saat ini',time:'',variationIndex:i-1}))
-    ].filter(x=>x.caption);
+    // Gunakan hanya caption yang benar-benar pernah disalin dan tercatat pada riwayat upload.
+    // Isi editor Catatan saat ini sengaja TIDAK dibaca sebagai sampel analisis.
+    const history=affiliateUploadCaptionLog()
+      .filter(x=>String(x.noteId)===String(note.id)&&String(x.caption||'').trim()&&x.captureStatus==='caption_captured')
+      .slice(-90);
     const seen=new Set();
-    const logs=[...history,...currentSamples].filter(x=>{const key=String(x.platform)+'|'+String(x.caption);if(seen.has(key))return false;seen.add(key);return true;}).slice(-90);
-    if(!logs.length){if(status)status.textContent='Belum ada caption lama atau isi kolom yang bisa diaudit. Isi caption terlebih dahulu.';return;}
+    const logs=history.filter(x=>{
+      const key=String(x.platform)+'|'+String(x.caption);
+      if(seen.has(key))return false;
+      seen.add(key);
+      return true;
+    });
+    if(!logs.length){
+      if(status)status.textContent='Belum ada riwayat salin caption yang terhubung dengan upload produk ini. Isi Catatan saat ini tidak digunakan untuk analisis.';
+      return;
+    }
     const performance=typeof window.getTikTokReportPerformanceForNote==='function'?window.getTikTokReportPerformanceForNote(note.id):null;
     // Caption performance must be grounded in real paid/complete product sales.
     // Missing report data is not treated as zero and must never trigger an AI request.
