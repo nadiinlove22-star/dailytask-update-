@@ -1341,7 +1341,7 @@
 
 
   // Deterministic five-role affiliate recommendation engine.
-  function affiliateRecommendationData() {
+  function affiliateRecommendationData(advanceRotation=false) {
     const report=progressData?.__tiktokAffiliateReportV1;
     const notes=getNotes().filter(n=>n&&n.id&&String(n.name||'').trim());
     if(!notes.length) return {items:[],audit:['Belum ada Catatan produk.'],trap:null,blindSpot:'Belum ada data produk untuk dinilai.',referenceDate:todayKey()};
@@ -1448,14 +1448,30 @@
     });
     const sort=(a,b)=>b.finalScore-a.finalScore||b.totalOrders-a.totalOrders||b.multiplier-a.multiplier||(b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1);
     const selected=[],used=new Set();
+    const rotation=progressData?.__affiliateRecommendationRotation||{};
+    const lastByRole=rotation.lastByRole||{};
+    const todaySelection=rotation.daily?.date===todayKey()?(rotation.daily.ids||{}):{};
     const pick=(role,predicate,fallbackReason)=>{
       const pool=candidates.filter(x=>!used.has(x.id)&&predicate(x)).sort(sort);
-      const item=pool[0]||candidates.filter(x=>!used.has(x.id)).sort((a,b)=>{
+      const fallback=candidates.filter(x=>!used.has(x.id)).sort((a,b)=>{
         if(role==='Revival')return (b.daysSinceLastUpload??-1)-(a.daysSinceLastUpload??-1)||sort(a,b);
         if(role==='Fresh Test')return a.uploadCount-b.uploadCount||sort(a,b);
         if(role==='Early Signal Retest')return (b.interest-a.interest)||sort(a,b);
         return sort(a,b);
-      })[0];
+      });
+      const eligible=pool.length?pool:fallback;
+      let item=null;
+      // Keep today's chosen product stable on tab switches/re-renders.
+      if(!advanceRotation&&todaySelection[role]){
+        item=eligible.find(x=>x.id===String(todaySelection[role]))||null;
+      }
+      // On an explicit refresh, advance to the next eligible product after
+      // yesterday's pick instead of pinning the same score leader every day.
+      if(!item){
+        const previous=String(lastByRole[role]||'');
+        const previousIndex=eligible.findIndex(x=>x.id===previous);
+        item=previousIndex>=0?eligible[(previousIndex+1)%eligible.length]:eligible[0]||null;
+      }
       if(!item)return;
       item.role=role;item.overrideUsed=!pool.length;item.overrideReason=pool.length?'':fallbackReason;
       used.add(item.id);selected.push(item);
@@ -1481,7 +1497,14 @@
     if(!audit.length)audit.push('Pencocokan dan deduplikasi selesai; status pesanan dihitung terpisah.');
     const trap=candidates.filter(x=>x.cancelled+x.returned>0).sort((a,b)=>((b.cancelled+b.returned)/Math.max(1,b.interest))-((a.cancelled+a.returned)/Math.max(1,a.interest))||sort(a,b))[0]||null;
     const blindSpot=rows.some(r=>!r.contentId)?'Sebagian baris penjualan tidak memiliki Content ID. Hubungan penjualan dengan video tertentu belum terverifikasi; jadwal dan tanggal pesanan hanya memberi indikasi waktu.':'Content ID tersedia pada baris penjualan, tetapi tanggal unggah video tidak berasal dari Content ID; atribusi tetap perlu dicocokkan dengan riwayat unggah.';
-    return {items:selected.slice(0,5),audit,trap,blindSpot,referenceDate:refDate,reportRows:rows.length,matchedRows:seenRows.size,unmatchedProducts:unmatched.size,duplicateRows:Math.max(0,rows.length-seenRows.size),productsChecked:candidates.length};
+    const finalItems=selected.slice(0,5);
+    if(advanceRotation){
+      const last=Object.assign({},lastByRole);
+      const ids={};
+      finalItems.forEach(item=>{last[item.role]=item.id;ids[item.role]=item.id;});
+      progressData.__affiliateRecommendationRotation={lastByRole:last,daily:{date:refDate,ids}};
+    }
+    return {items:finalItems,audit,trap,blindSpot,referenceDate:refDate,reportRows:rows.length,matchedRows:seenRows.size,unmatchedProducts:unmatched.size,duplicateRows:Math.max(0,rows.length-seenRows.size),productsChecked:candidates.length};
   }
   async function scheduleAffiliateRecommendation(noteId) {
     const note=getNotes().find(n=>String(n.id)===String(noteId));
@@ -1569,7 +1592,11 @@
         if(!cloudRefresh) throw new Error('Server tidak mengembalikan status refresh.');
         paint(42,'2/3 · Memeriksa data laporan','Laporan: '+Number(cloudRefresh.reportRows||0).toLocaleString('id-ID')+' baris · '+(cloudRefresh.updated?'Ada perubahan cloud':'Tidak ada perubahan cloud')+'.');
         await nextPaint();
-        const result=affiliateRecommendationData();
+        const result=affiliateRecommendationData(true);
+        if(typeof saveData==='function'){
+          const rotationSaved=await saveData();
+          if(rotationSaved!==true)throw new Error('Hasil rotasi rekomendasi belum tersimpan di cache lokal.');
+        }
         const signature=JSON.stringify((result.items||[]).map(item=>({
           id:item.id,score:item.finalScore,orders:item.totalOrders,units:item.units,
           uploads:item.uploadCount,role:item.role,videoIds:item.videoIds
