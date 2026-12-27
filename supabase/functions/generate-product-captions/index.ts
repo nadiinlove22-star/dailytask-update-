@@ -63,7 +63,7 @@ function referenceTagOffset(productName: string) {
 }
 function hasForeignPlatformTerm(value: string, forbidden: "shopee" | "tiktok") {
   const normalized = normalizeForMatch(value);
-  return forbidden === "shopee" ? /\\bshopee\\b/.test(normalized) : /\\btik\\s*tok\\b/.test(normalized);
+  return forbidden === "shopee" ? /\bshopee\b/.test(normalized) : /\btik\s*tok\b/.test(normalized);
 }
 function safeShopee(value: unknown, productName: string, variationIndex: number, keywords: unknown, description: string) {
   const original = clean(value, 1200);
@@ -93,7 +93,7 @@ function safeShopee(value: unknown, productName: string, variationIndex: number,
   const addTag = (candidate: unknown) => {
     const tag = String(candidate || "").trim();
     const isApprovedShopeeReference = shopeeReferenceTags.some((allowed) => allowed.toLowerCase() === tag.toLowerCase());
-    if (!tag || tag.length > 22 || !/^#[\\p{L}\\p{N}_]+$/u.test(tag) || (/shopee/i.test(tag) && !isApprovedShopeeReference) || /tik[\\s-]?tok/i.test(tag) || (!isApprovedShopeeReference && riskyClaims.test(tag))) return;
+    if (!tag || tag.length > 22 || !/^#[\p{L}\p{N}_]+$/u.test(tag) || (/shopee/i.test(tag) && !isApprovedShopeeReference) || /tik[\s-]?tok/i.test(tag) || (!isApprovedShopeeReference && riskyClaims.test(tag))) return;
     if (selectedTags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) return;
     const nextLength = selectedTags.join(" ").length + (selectedTags.length ? 1 : 0) + tag.length;
     if (minimumBodyLength + 1 + nextLength > 150) return;
