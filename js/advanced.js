@@ -1523,6 +1523,7 @@
     else if(anchor&&anchor.parentElement===host)anchor.after(panel);
     else host.appendChild(panel);
     const result=precomputedResult||affiliateRecommendationData(),items=result.items||[];
+    panel.dataset.recommendationSignature=JSON.stringify(items.map(item=>({id:item.id,score:item.finalScore,orders:item.totalOrders,units:item.units,uploads:item.uploadCount,role:item.role,videoIds:item.videoIds})));
     panel.innerHTML='';
     const header=document.createElement('div');header.className='mb-1 flex flex-wrap items-center justify-between gap-2';
     const heading=document.createElement('strong');heading.className='text-xs text-white';heading.textContent='Rekomendasi Produksi';
@@ -1538,6 +1539,7 @@
       event.stopPropagation();
       if(refresh.disabled)return;
       refresh.disabled=true;
+      refresh.textContent='Menganalisa…';
       const progress=document.createElement('div');
       progress.className='mt-2 rounded-lg border border-sky-900/60 bg-slate-950/70 p-2';
       const progressLabel=document.createElement('div');
@@ -1545,48 +1547,58 @@
       const progressTrack=document.createElement('div');
       progressTrack.className='mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800';
       const progressFill=document.createElement('div');
-      progressFill.className='h-full rounded-full bg-sky-400';
+      progressFill.className='h-full rounded-full bg-sky-400 transition-all duration-150';
       progressTrack.appendChild(progressFill);
       const progressDetail=document.createElement('div');
       progressDetail.className='mt-1 text-[9px] text-slate-400';
       progress.append(progressLabel,progressTrack,progressDetail);
       panel.insertBefore(progress,panel.children[1]||null);
-      const paint=(step,label,detail)=>{
-        progressLabel.textContent=step+'/4 · '+label;
-        progressFill.style.width=(step*25)+'%';
+      const started=Date.now();
+      const paint=(percent,label,detail)=>{
+        progressLabel.textContent=label;
+        progressFill.style.width=percent+'%';
         progressDetail.textContent=detail||'';
       };
-      const yieldUI=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,35)));
+      const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+      const previousSignature=panel.dataset.recommendationSignature||'';
       try{
-        paint(1,'Mengambil data cloud','Meminta snapshot terbaru dari server…');
-        await yieldUI();
+        paint(8,'1/3 · Memeriksa sinkronisasi cloud','Mengambil laporan terbaru dan menjaga perubahan lokal yang belum tersinkron.');
+        await nextPaint();
         if(typeof window.refreshDailyTaskCloudData!=='function') throw new Error('Fitur refresh cloud belum tersedia.');
         const cloudRefresh=await window.refreshDailyTaskCloudData();
-        paint(2,'Menerapkan data terbaru','Snapshot cloud sudah diterapkan ke data aplikasi.');
-        await yieldUI();
-        paint(3,'Mencocokkan dan menghitung','Memeriksa nama produk, mengabaikan baris duplikat, menghitung pesanan, tren, dan skor.');
-        await yieldUI();
+        if(!cloudRefresh) throw new Error('Server tidak mengembalikan status refresh.');
+        paint(42,'2/3 · Memeriksa data laporan','Laporan: '+Number(cloudRefresh.reportRows||0).toLocaleString('id-ID')+' baris · '+(cloudRefresh.updated?'Ada perubahan cloud':'Tidak ada perubahan cloud')+'.');
+        await nextPaint();
         const result=affiliateRecommendationData();
-        paint(4,'Menyusun rekomendasi','Mengurutkan kandidat dan menyiapkan lima rekomendasi.');
-        await yieldUI();
+        const signature=JSON.stringify((result.items||[]).map(item=>({
+          id:item.id,score:item.finalScore,orders:item.totalOrders,units:item.units,
+          uploads:item.uploadCount,role:item.role,videoIds:item.videoIds
+        })));
+        const changed=!!previousSignature&&previousSignature!==signature;
+        paint(78,'3/3 · Menghitung ulang dan mengurutkan','Diperiksa '+Number(result.productsChecked||0)+' produk · '+Number(result.matchedRows||0).toLocaleString('id-ID')+' baris cocok · '+Number(result.unmatchedProducts||0)+' nama belum cocok.');
+        await nextPaint();
         const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
         renderAffiliateRecommendations(freshHost,result,{
-          rows:Number(cloudRefresh?.reportRows)||result.reportRows||0,
-          importedAt:cloudRefresh?.importedAt||'belum ada',
-          cloudChanged:!!cloudRefresh?.updated,
+          rows:Number(cloudRefresh.reportRows)||result.reportRows||0,
+          importedAt:cloudRefresh.importedAt||'belum ada',
+          cloudChanged:!!cloudRefresh.updated,
           count:result.items.length,
           productsChecked:result.productsChecked,
           matchedRows:result.matchedRows,
           unmatchedProducts:result.unmatchedProducts,
-          duplicateRows:result.duplicateRows
+          duplicateRows:result.duplicateRows,
+          resultChanged:changed,
+          hadPreviousResult:!!previousSignature,
+          elapsedMs:Date.now()-started
         });
       }catch(error){
         refresh.disabled=false;
-        refresh.textContent='Coba Lagi';
+        refresh.textContent='↻ Coba Lagi';
         refresh.title='Refresh gagal: '+String(error?.message||error);
         progressLabel.textContent='Analisa gagal';
         progressLabel.className='text-[10px] font-semibold text-amber-300';
         progressFill.style.backgroundColor='#f59e0b';
+        progressFill.style.width='100%';
         progressDetail.textContent=String(error?.message||error);
       }
     },true);
@@ -1595,10 +1607,14 @@
       const summary=document.createElement('div');summary.className='mt-2 rounded-lg border border-emerald-900/60 bg-slate-950/60 p-2';
       const line=document.createElement('div');line.className='text-[10px] font-semibold text-emerald-300';
       line.textContent=refreshSummary.count+' rekomendasi siap · '+refreshSummary.productsChecked+' produk dinilai';
+      const state=document.createElement('div');state.className='mt-1 text-[9px] font-semibold '+(refreshSummary.resultChanged?'text-emerald-300':'text-amber-300');
+      state.textContent=(refreshSummary.cloudChanged?'Data cloud diperbarui. ':'Data cloud tidak berubah. ')+(!refreshSummary.hadPreviousResult?'Hasil hitung terbaru ditampilkan. ':refreshSummary.resultChanged?'Urutan/skor rekomendasi berubah. ':'Hasil hitung ulang sama karena data dan skor belum berubah. ');
+
       const meta=document.createElement('div');meta.className='mt-1 text-[9px] leading-relaxed text-slate-400';
       meta.textContent=refreshSummary.rows.toLocaleString('id-ID')+' baris laporan · '+refreshSummary.matchedRows.toLocaleString('id-ID')+' cocok · '+refreshSummary.unmatchedProducts+' nama belum cocok · '+refreshSummary.duplicateRows+' duplikat diabaikan';
       const imported=document.createElement('div');imported.className='text-[9px] text-slate-500';imported.textContent='Impor terakhir: '+refreshSummary.importedAt;
-      summary.append(line,meta,imported);panel.appendChild(summary);
+      const elapsed=document.createElement('div');elapsed.className='text-[9px] text-slate-500';elapsed.textContent='Waktu proses: '+(Number(refreshSummary.elapsedMs||0)/1000).toFixed(2)+' detik';
+      summary.append(line,state,meta,imported,elapsed);panel.appendChild(summary);
     }
     if(!items.length){
       const empty=document.createElement('p');empty.className='text-[10px] text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan.';panel.appendChild(empty);return;
