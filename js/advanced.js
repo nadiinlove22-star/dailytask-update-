@@ -615,6 +615,7 @@
       '</div>';
     if(!rows.length){host.innerHTML='<div class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">Belum ada produk di Catatan. Tambahkan produk melalui tab Catatan.</div>';return;}
     rows.sort((a,b)=>a.remaining-b.remaining||a.note.name.localeCompare(b.note.name));
+    const fragment=document.createDocumentFragment();
     rows.forEach(({note,uploads,batch,used,remaining})=>{
       const card=document.createElement('article');
       card.className='rounded-lg border border-slate-800 bg-slate-900/60 px-2.5 py-2';
@@ -640,8 +641,9 @@
       const details=document.createElement('p');details.className='mt-1 truncate text-[9px] leading-tight text-slate-500';details.textContent=batch?'Rekaman '+formatDuration(batch.rawSeconds)+' · awal '+batch.expected+' video ('+batch.min+'–'+batch.max+') · terpakai '+used:(Array.isArray(stock[String(note.id)]?.history)&&stock[String(note.id)].history.some(item=>item.status==='finished')?'Stok sebelumnya selesai · tambah stok baru':'Belum ada data rekaman');
       details.title=details.textContent;
       card.append(top,bottom,details);
-      host.appendChild(card);
+      fragment.appendChild(card);
     });
+    host.appendChild(fragment);
   }
   function productNameFromUrl(url) {
     try {
@@ -2052,6 +2054,7 @@
       host.appendChild(empty);
       return;
     }
+    const fragment=document.createDocumentFragment();
     notes.forEach((note, index) => {
       const card = document.createElement('section');
       card.className = 'rounded-xl border border-slate-800 bg-slate-900/80 px-2 py-1 flex items-center gap-1.5 shadow-sm';
@@ -2140,8 +2143,9 @@
       more.append(summary, menu);
       actions.append(counter, edit, deleteButton, copyTikTok, more, copyAll);
       card.append(icon, main, actions);
-      host.appendChild(card);
+      fragment.appendChild(card);
     });
+    host.appendChild(fragment);
     refreshAffiliateProductAssignmentOptions();
   }
   let editingNoteId = null;
