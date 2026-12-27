@@ -9,7 +9,8 @@ const CORE_ASSETS = [
   './js/ui.js?v=20261225-01',
   './js/advanced.js?v=20261227-12',
   './js/tiktok-reports.js?v=20261227-07',
-  './js/performance.js?v=20261227-04',\n  './js/diagnostics.js?v=20261227-01',
+  './js/performance.js?v=20261227-04',
+  './js/diagnostics.js?v=20261227-01',
   './js/app.js?v=20261222-05'
 ];
 const OPTIONAL_ASSETS = [
