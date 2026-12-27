@@ -94,10 +94,15 @@ export function inferProductSeoContext(productName, description = "") {
 
 export function makeContextCaption(value, productName, description, variationIndex = 0) {
   const body = String(value ?? "").replace(/\s+/g, " ").trim();
+  const name = String(productName ?? "").replace(/\s+/g, " ").trim();
   const context = inferProductSeoContext(productName, description);
   const phrase = context.phrases[variationIndex % Math.max(1, context.phrases.length)] || "";
   if (!phrase || normalize(body).includes(normalize(phrase))) return body;
-  return (body + (body ? ", " : "") + phrase).trim();
+  if (name && normalize(body).startsWith(normalize(name))) {
+    const rest = body.slice(name.length).replace(/^[\\s,;:—-]+/, "").trim();
+    return [name, phrase, rest].filter(Boolean).join(", ");
+  }
+  return [name, phrase, body].filter(Boolean).join(", ");
 }
 
 export function makeContextHashtags(productName, description = "") {
