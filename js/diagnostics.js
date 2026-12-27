@@ -190,10 +190,21 @@
   }
   [
     ['switchTab','Pindah tab'],['saveData','Simpan data'],['syncLocalSnapshot','Sinkronisasi cloud'],
-    ['loadDataFromSupabase','Muat data cloud'],['importTikTokReport','Impor laporan TikTok'],
+    ['loadDataFromSupabase','Muat data cloud'],['handleAuthSubmit','Proses login/daftar'],
+    ['handleLogout','Logout'],['backupToInternalStorage','Backup data'],['restoreFromInternalStorage','Pulihkan backup'],
+    ['saveNewTask','Tambah tugas'],['saveEditTask','Edit tugas'],['toggleCheck','Ubah status tugas'],
+    ['incrementTask','Tambah progres tugas'],['decrementTask','Kurangi progres tugas'],
+    ['deleteTask','Hapus tugas'],['resetCurrentDay','Reset progres harian'],
+    ['saveNotes','Simpan catatan'],['saveNoteEditor','Simpan editor catatan'],['copyNote','Salin caption/link'],
+    ['moveNote','Pindah urutan catatan'],['deleteNote','Hapus catatan'],
+    ['saveProductEditor','Simpan produk Analisa'],['deleteAnalysisProduct','Hapus produk Analisa'],
+    ['saveContentStock','Simpan stok konten'],['cancelActiveContentStock','Batalkan stok aktif'],
+    ['finishActiveContentStock','Selesaikan stok aktif'],['saveAffiliateScheduleSettings','Simpan pengaturan Jadwal'],
+    ['scheduleAffiliateRecommendation','Jadwalkan rekomendasi'],['toggleAffiliateSlotDone','Ubah status upload Jadwal'],
+    ['applyGeneratedNoteCaptions','Terapkan caption Gemini'],['applyPerformanceCaptionRecommendations','Terapkan rekomendasi AI'],
     ['runNoteCaptionPerformanceAI','Analisa performa caption AI'],['generateNoteCaptions','Buat caption Gemini'],
-    ['toggleAffiliateSlotDone','Ubah status upload Jadwal'],['renderTodoList','Render Tugas'],
-    ['renderNotes','Render Catatan'],['renderAnalysisTab','Render Analisa'],
+    ['importTikTokReport','Impor laporan TikTok'],['clearReport','Hapus laporan'],['exportCsv','Ekspor laporan'],
+    ['renderTodoList','Render Tugas'],['renderNotes','Render Catatan'],['renderAnalysisTab','Render Analisa'],
     ['renderTikTokReport','Render Laporan'],['renderAffiliateSchedule','Render Jadwal']
   ].forEach(([name,title])=>wrap(name,title));
 
