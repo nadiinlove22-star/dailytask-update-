@@ -25,6 +25,7 @@ global.renderTikTokReport = () => { calls.reports++; };
 global.renderAffiliateSchedule = () => { calls.stats++; };
 
 vm.runInThisContext(fs.readFileSync('js/performance.js', 'utf8'));
+(async () => {
 const p = global.DailyTaskPerformance;
 assert.deepEqual(p.getDirtyTabs().sort(), ['analysis','notes','reports','stats','tasks']);
 for (const [tab, fn] of [
@@ -71,3 +72,4 @@ assert.equal(p.shouldRender('analysis'), true);
 
 assert.equal(calls.saves, 4);
 console.log('PASS: per-tab cache invalidation follows changed data domains.');
+})().catch(error => { console.error(error); process.exitCode = 1; });
