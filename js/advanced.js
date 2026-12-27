@@ -1229,6 +1229,7 @@
     const snapshots=affiliateGridNoteOrderSnapshots();
     if(!Object.prototype.hasOwnProperty.call(snapshots,id)) snapshots[id]=index;
     if(index>0) notes.unshift(notes.splice(index,1)[0]);
+    progressData.__notesOrder=notes.map(note=>String(note.id));
   }
   function affiliateGridRestoreUnassignedNote(noteId) {
     const id=String(noteId), mapping=affiliateGridProductNoteMap();
@@ -1241,6 +1242,7 @@
     const note=notes.splice(current,1)[0];
     notes.splice(Math.min(originalIndex,notes.length),0,note);
     delete snapshots[id];
+    progressData.__notesOrder=notes.map(item=>String(item.id));
   }
   function getSortedAffiliateProductNotes() {
     // Always read the live Catatan array; never use a cached list from when Jadwal was first opened.
@@ -1590,12 +1592,24 @@
     if(mapping[assignmentKey]){
       say('Slot produk '+chosen.code+' sudah terisi. Jadwal tidak ditimpa.','text-amber-400');return;
     }
+    const previousNotes=getNotes().slice();
+    const previousSnapshots={...affiliateGridNoteOrderSnapshots()};
+    const previousNoteOrder=Array.isArray(progressData.__notesOrder)?progressData.__notesOrder.slice():previousNotes.map(item=>String(item.id));
     mapping[assignmentKey]=noteIdText;
+    // Penempatan melalui tombol Jadwalkan harus menaikkan Catatan yang sama,
+    // sama seperti pemilihan produk manual pada panel detail jadwal.
+    affiliateGridMoveAssignedNoteToTop(noteIdText);
     const saved=typeof saveData==='function'?await saveData():false;
     if(saved!==true){
       if(String(mapping[assignmentKey])===noteIdText)delete mapping[assignmentKey];
-      say('Gagal menyimpan jadwal. Pilihan sebelumnya tetap dipertahankan. Coba lagi.','text-rose-400');return;
+      progressData.__notes=previousNotes;
+      progressData.__notesOrder=previousNoteOrder;
+      progressData.__affiliateGridNoteOriginalIndexes=previousSnapshots;
+      say('Gagal menyimpan jadwal. Pilihan sebelumnya tetap dipertahankan. Coba lagi.','text-rose-400');
+      renderNotes();
+      return;
     }
+    renderNotes();
     window.__affiliateGridSelected={dateKey,productCode:chosen.code,itemKey:dateKey+'_'+chosen.time};
     renderAffiliateSchedule();
     showAffiliateProductTimes(dateKey,chosen.code);
@@ -2404,9 +2418,13 @@
       const response=await supabaseClient.functions.invoke('analyze-tiktok-report',{body:{period:performance?.period||'Audit Catatan',productName:note.name,totals:performance?.totals||{},statuses:performance?.statuses||{},products:performance?.products||[],captionSamples:logs.map(x=>({dateKey:x.dateKey,time:x.time,platform:x.platform,caption:x.caption,variationIndex:x.variationIndex}))}});
       const data=response?.data; if(response?.error||!data?.ok||!data?.analysis)throw new Error(data?.detail||data?.error||response?.error?.message||'Analisa caption gagal.');
       const rec=Array.isArray(data.analysis.captionRecommendations)?data.analysis.captionRecommendations:[];
-      const shopee=rec.filter(x=>x.platform==='shopee').slice(0,3), tiktok=rec.filter(x=>x.platform==='tiktok').slice(0,3);
+      const shopee=rec.filter(x=>x.platform==='shopee').slice(0,3);
+      // Batasi sebelum hasil ditampilkan maupun disimpan: preview sebelumnya memakai
+      // respons mentah Gemini, sehingga masih dapat memperlihatkan >5 hashtag.
+      const tiktok=rec.filter(x=>x.platform==='tiktok').slice(0,3)
+        .map(item=>({...item,caption:limitTikTokHashtags(item.caption)}));
       if(shopee.length!==3||tiktok.length!==3)throw new Error('AI belum menghasilkan 3 variasi untuk setiap platform. Coba analisa ulang.');
-      generatedPerformanceCaptions={shopee,tiktok:tiktok.map(item=>({...item,caption:limitTikTokHashtags(item.caption)}))};
+      generatedPerformanceCaptions={shopee,tiktok};
       if(preview){
         preview.replaceChildren();
         const add=(tag,cls,txt,parent=preview)=>{const el=document.createElement(tag);el.className=cls;el.textContent=txt;parent.appendChild(el);return el;};
