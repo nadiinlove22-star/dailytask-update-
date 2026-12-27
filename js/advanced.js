@@ -1300,7 +1300,8 @@
         progressData.__affiliateGridNoteOriginalIndexes=previousSnapshots;
         select.value=previous;
         status.textContent='Gagal menyimpan. Perubahan Catatan dikembalikan.';
-        renderNotes();
+        reorderRenderedNotes();
+        refreshAffiliateProductAssignmentOptions(select);
         return;
       }
       let cloudSaved=true;
