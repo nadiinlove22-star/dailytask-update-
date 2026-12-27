@@ -1585,12 +1585,12 @@
       const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
       const previousSignature=panel.dataset.recommendationSignature||'';
       try{
-        paint(8,'1/3 · Memeriksa sinkronisasi cloud','Mengambil laporan terbaru dan menjaga perubahan lokal yang belum tersinkron.');
+        paint(8,'1/4 · Memeriksa sinkronisasi cloud','Mengambil laporan terbaru dan menjaga perubahan lokal yang belum tersinkron.');
         await nextPaint();
         if(typeof window.refreshDailyTaskCloudData!=='function') throw new Error('Fitur refresh cloud belum tersedia.');
         const cloudRefresh=await window.refreshDailyTaskCloudData();
         if(!cloudRefresh) throw new Error('Server tidak mengembalikan status refresh.');
-        paint(42,'2/3 · Memeriksa data laporan','Laporan: '+Number(cloudRefresh.reportRows||0).toLocaleString('id-ID')+' baris · '+(cloudRefresh.updated?'Ada perubahan cloud':'Tidak ada perubahan cloud')+'.');
+        paint(35,'2/4 · Memeriksa data laporan','Laporan: '+Number(cloudRefresh.reportRows||0).toLocaleString('id-ID')+' baris · '+(cloudRefresh.updated?'Ada perubahan cloud':'Tidak ada perubahan cloud')+'.');
         await nextPaint();
         const result=affiliateRecommendationData(false);
         paint(58,'3/4 · Gemini menilai seluruh kandidat','Mengirim '+Number(result.candidates?.length||0)+' produk beserta performa dan riwayat rotasi ke Gemini.');
@@ -1636,7 +1636,7 @@
           uploads:item.uploadCount,role:item.role,videoIds:item.videoIds
         })));
         const changed=!!previousSignature&&previousSignature!==signature;
-        paint(88,'4/4 · Memvalidasi pilihan Gemini','Diperiksa '+Number(result.productsChecked||0)+' produk · '+Number(result.matchedRows||0).toLocaleString('id-ID')+' baris cocok · '+Number(result.unmatchedProducts||0)+' nama belum cocok.');
+        paint(90,'4/4 · Memvalidasi pilihan Gemini','Diperiksa '+Number(result.productsChecked||0)+' produk · '+Number(result.matchedRows||0).toLocaleString('id-ID')+' baris cocok · '+Number(result.unmatchedProducts||0)+' nama belum cocok.');
         await nextPaint();
         const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
         renderAffiliateRecommendations(freshHost,result,{
@@ -1677,7 +1677,8 @@
       meta.textContent=refreshSummary.rows.toLocaleString('id-ID')+' baris laporan · '+refreshSummary.matchedRows.toLocaleString('id-ID')+' cocok · '+refreshSummary.unmatchedProducts+' nama belum cocok · '+refreshSummary.duplicateRows+' duplikat diabaikan';
       const imported=document.createElement('div');imported.className='text-[9px] text-slate-500';imported.textContent='Impor terakhir: '+refreshSummary.importedAt;
       const elapsed=document.createElement('div');elapsed.className='text-[9px] text-slate-500';elapsed.textContent='Waktu proses: '+(Number(refreshSummary.elapsedMs||0)/1000).toFixed(2)+' detik';
-      summary.append(line,state,meta,imported,elapsed);panel.appendChild(summary);
+      const aiLabel=document.createElement('div');aiLabel.className='text-[9px] font-semibold text-violet-300';aiLabel.textContent=refreshSummary.aiRecommendations?'Dipilih oleh Gemini ('+String(refreshSummary.aiModel||'AI')+') berdasarkan data + rotasi 7 pilihan terakhir per kategori.':'';
+      summary.append(line,state,meta,imported,elapsed);if(refreshSummary.aiRecommendations)summary.appendChild(aiLabel);panel.appendChild(summary);
     }
     if(!items.length){
       const empty=document.createElement('p');empty.className='text-[10px] text-slate-400';empty.textContent='Tambahkan produk di Catatan dan impor Laporan.';panel.appendChild(empty);return;
@@ -1694,6 +1695,11 @@
       const stats=document.createElement('div');stats.className='mt-0.5 text-[9px] text-slate-400';
       const parts=[item.totalOrders+' pesanan',item.units+' unit',item.uploadCount+' upload',item.orders+' selesai',item.pending+' diproses',item.cancelled+' batal',item.returned+' retur'];
       stats.textContent=parts.join(' · ');info.appendChild(stats);
+      if(item.reason||item.aiNextStep){
+        const aiDetail=document.createElement('div');aiDetail.className='mt-1 text-[9px] leading-relaxed text-slate-300';
+        aiDetail.textContent=(item.reason||'')+(item.aiNextStep?' · Langkah: '+item.aiNextStep:'')+(Number.isFinite(Number(item.aiConfidence))?' · Keyakinan AI '+Number(item.aiConfidence)+'%':'');
+        info.appendChild(aiDetail);
+      }
       if(item.videoIds.length){
         const video=document.createElement('div');video.className='mt-0.5 flex flex-wrap gap-1';
         item.videoIds.forEach((v,vi)=>{const link=document.createElement('button');link.type='button';link.className='rounded border border-sky-800/60 bg-sky-500/10 px-1.5 py-0.5 text-[9px] text-sky-300';link.textContent='Video '+(vi+1)+' · '+v.orders+' pesanan';link.title='Lihat pesanan video ini di Laporan';link.title='Buka video ini langsung di TikTok';link.addEventListener('click',()=>{if(typeof window.openTikTokContentById==='function')window.openTikTokContentById(v.id);});video.appendChild(link);});
