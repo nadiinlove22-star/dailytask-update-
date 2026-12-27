@@ -61,6 +61,9 @@ function safeShopee(value: unknown, productName: string, variationIndex: number,
   let body = removeUnsupportedClaims(original.replace(/#[\p{L}\p{N}_]+/gu, " "))
     .replace(/shopee/gi, "").replace(/tik[ -]?tok/gi, "").replace(/\s+/g, " ").trim();
   const productPhrase = productNamePhrase(productName);
+  const context = inferProductSeoContext(productName, description);
+  const contextPhrase = context.phrases[variationIndex % Math.max(1, context.phrases.length)] || "";
+  const minimumBodyLength = productPhrase.length + (contextPhrase ? contextPhrase.length + 2 : 0);
   if (!containsProductName(body, productName)) body = productPhrase + (body ? ", " + body : "");
   body = makeContextCaption(body, productName, description, variationIndex).replace(/[.!?]+$/, "").trim();
 
@@ -77,13 +80,13 @@ function safeShopee(value: unknown, productName: string, variationIndex: number,
     if (/^#(viral|racunshopee|diskon|promo|gratisongkir|spill|gaknyesel|shopeecod)/i.test(tag)) continue;
     if (selectedTags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) continue;
     const nextLength = selectedTags.join(" ").length + (selectedTags.length ? 1 : 0) + tag.length;
-    if (productPhrase.length + 1 + nextLength > 150) continue;
+    if (minimumBodyLength + 1 + nextLength > 150) continue;
     selectedTags.push(tag);
     if (selectedTags.length === 5) break;
   }
 
   const hashtagText = selectedTags.join(" ");
-  const bodyLimit = Math.max(productPhrase.length, 150 - (hashtagText ? hashtagText.length + 1 : 0));
+  const bodyLimit = Math.max(minimumBodyLength, 150 - (hashtagText ? hashtagText.length + 1 : 0));
   body = truncateAtWord(body, bodyLimit);
   if (!containsProductName(body, productName)) body = truncateAtWord(productPhrase, bodyLimit);
   return (body + (hashtagText ? " " + hashtagText : "")).trim();
