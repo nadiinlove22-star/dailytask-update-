@@ -1868,11 +1868,13 @@
       if(isToday) tr.dataset.affiliateToday='true';
       const dateCell=document.createElement('th');
       dateCell.className='sticky left-0 z-10 border border-slate-800 px-1 py-1 text-left text-[9px] font-semibold leading-tight text-slate-200'; dateCell.style.width=dateColWidth+'px'; dateCell.style.minWidth=dateColWidth+'px'; dateCell.style.maxWidth=dateColWidth+'px';
-      dateCell.style.background=isToday?'#14532d':'#1f2937';
+      const isChosenDay=window.__affiliateCalendarUserSelected&&window.__affiliateCalendarSelected===dateKey;
+      dateCell.style.background=isChosenDay?'#0f766e':(isToday?'#14532d':'#1f2937');
+      if(isChosenDay){dateCell.style.outline='2px solid #6ee7b7';dateCell.style.outlineOffset='-2px';dateCell.setAttribute('aria-selected','true');}
       dateCell.innerHTML='<span class="block font-bold">'+date.toLocaleDateString('id-ID',{weekday:'short'})+(isToday?' · HARI INI':'')+'</span><span class="mt-0.5 block">'+affiliateGridDateLabel(date)+'</span>';
       dateCell.style.cursor='pointer';
       dateCell.title='Ketuk untuk melihat semua jam upload tanggal ini';
-      dateCell.addEventListener('click',()=>{window.__affiliateCalendarSelected=dateKey;window.__affiliateCalendarUserSelected=true;document.querySelectorAll('[data-affiliate-schedule-button]').forEach(button=>{button.disabled=false;button.title='Jadwalkan ke hari yang dipilih';});showAffiliateDayTimes(dateKey);});
+      dateCell.addEventListener('click',()=>{window.__affiliateCalendarSelected=dateKey;window.__affiliateCalendarUserSelected=true;body.querySelectorAll('th[aria-selected="true"]').forEach(cell=>{cell.removeAttribute('aria-selected');cell.style.outline='';cell.style.outlineOffset='';const wasToday=cell.parentElement&&cell.parentElement.dataset.affiliateToday==='true';cell.style.background=wasToday?'#14532d':'#1f2937';});dateCell.style.background='#0f766e';dateCell.style.outline='2px solid #6ee7b7';dateCell.style.outlineOffset='-2px';dateCell.setAttribute('aria-selected','true');document.querySelectorAll('[data-affiliate-schedule-button]').forEach(button=>{button.disabled=false;button.title='Jadwalkan ke hari yang dipilih';});showAffiliateDayTimes(dateKey);});
       tr.appendChild(dateCell);
       const savedProducts=affiliateGridSlotProducts();
       for(let slot=0;slot<maxSlots;slot++){
