@@ -1504,7 +1504,7 @@
       finalItems.forEach(item=>{last[item.role]=item.id;ids[item.role]=item.id;});
       progressData.__affiliateRecommendationRotation={lastByRole:last,daily:{date:refDate,ids}};
     }
-    return {items:finalItems,audit,trap,blindSpot,referenceDate:refDate,reportRows:rows.length,matchedRows:seenRows.size,unmatchedProducts:unmatched.size,duplicateRows:Math.max(0,rows.length-seenRows.size),productsChecked:candidates.length};
+    return {items:finalItems,candidates:candidates.map(x=>({...x,note:{id:String(x.note.id),name:String(x.note.name||'')}})),audit,trap,blindSpot,referenceDate:refDate,reportRows:rows.length,matchedRows:seenRows.size,unmatchedProducts:unmatched.size,duplicateRows:Math.max(0,rows.length-seenRows.size),productsChecked:candidates.length};
   }
   async function scheduleAffiliateRecommendation(noteId) {
     const note=getNotes().find(n=>String(n.id)===String(noteId));
@@ -1592,17 +1592,51 @@
         if(!cloudRefresh) throw new Error('Server tidak mengembalikan status refresh.');
         paint(42,'2/3 · Memeriksa data laporan','Laporan: '+Number(cloudRefresh.reportRows||0).toLocaleString('id-ID')+' baris · '+(cloudRefresh.updated?'Ada perubahan cloud':'Tidak ada perubahan cloud')+'.');
         await nextPaint();
-        const result=affiliateRecommendationData(true);
+        const result=affiliateRecommendationData(false);
+        paint(58,'3/4 · Gemini menilai seluruh kandidat','Mengirim '+Number(result.candidates?.length||0)+' produk beserta performa dan riwayat rotasi ke Gemini.');
+        await nextPaint();
+        if(typeof supabaseClient==='undefined'||!supabaseClient?.functions)throw new Error('Koneksi Gemini belum tersedia.');
+        const rotation=progressData?.__affiliateRecommendationRotation||{};
+        const aiResponse=await supabaseClient.functions.invoke('analyze-tiktok-report',{body:{
+          mode:'production_rotation',
+          period:'Rekomendasi produksi harian',
+          products:(result.candidates||[]).map(item=>({
+            name:item.note?.name||'',noteId:item.id,uploadCount:item.uploadCount,lastUpload:item.lastUpload,
+            recent7:item.recent7,prior7:item.prior7,totalOrders:item.totalOrders,paidOrders:item.orders,
+            units:item.units,score:item.finalScore,gmv:item.gmv,commission:item.commission,
+            cancelled:item.cancelled,returned:item.returned,pending:item.pending,videoCount:item.videoIds?.length||0,
+            lifetimePaidOrders:item.orders,lifetimePaidUnits:item.units
+          })),
+          rotation:{lastByRole:rotation.lastByRole||{},recentByRole:rotation.recentByRole||{},daily:rotation.daily||{}}
+        }});
+        const aiData=aiResponse?.data;
+        if(aiResponse?.error||!aiData?.ok||!Array.isArray(aiData.recommendations))throw new Error(aiData?.detail||aiData?.error||aiResponse?.error?.message||'Gemini gagal memilih rekomendasi produksi.');
+        const byName=new Map((result.candidates||[]).map(item=>[String(item.note?.name||''),item]));
+        const selected=aiData.recommendations.map(rec=>{
+          const item=byName.get(String(rec.productName||''));if(!item)return null;
+          item.role=rec.role;item.reason=rec.evidence;item.aiNextStep=rec.nextStep;item.aiConfidence=rec.confidence;
+          item.overrideUsed=false;item.overrideReason='';
+          return item;
+        }).filter(Boolean);
+        if(!selected.length)throw new Error('Hasil Gemini tidak cocok dengan nama produk di Catatan.');
+        result.items=selected;
+        const lastByRole={...(rotation.lastByRole||{})},recentByRole={...(rotation.recentByRole||{})},dailyIds={};
+        selected.forEach(item=>{
+          const role=item.role,id=String(item.id);lastByRole[role]=id;dailyIds[role]=id;
+          const history=Array.isArray(recentByRole[role])?recentByRole[role].map(String):[];
+          recentByRole[role]=[id,...history.filter(old=>old!==id)].slice(0,7);
+        });
+        progressData.__affiliateRecommendationRotation={lastByRole,recentByRole,daily:{date:todayKey(),ids:dailyIds},lastAiAt:new Date().toISOString()};
         if(typeof saveData==='function'){
           const rotationSaved=await saveData();
-          if(rotationSaved!==true)throw new Error('Hasil rotasi rekomendasi belum tersimpan di cache lokal.');
+          if(rotationSaved!==true)throw new Error('Hasil rotasi AI belum tersimpan di cache lokal.');
         }
         const signature=JSON.stringify((result.items||[]).map(item=>({
           id:item.id,score:item.finalScore,orders:item.totalOrders,units:item.units,
           uploads:item.uploadCount,role:item.role,videoIds:item.videoIds
         })));
         const changed=!!previousSignature&&previousSignature!==signature;
-        paint(78,'3/3 · Menghitung ulang dan mengurutkan','Diperiksa '+Number(result.productsChecked||0)+' produk · '+Number(result.matchedRows||0).toLocaleString('id-ID')+' baris cocok · '+Number(result.unmatchedProducts||0)+' nama belum cocok.');
+        paint(88,'4/4 · Memvalidasi pilihan Gemini','Diperiksa '+Number(result.productsChecked||0)+' produk · '+Number(result.matchedRows||0).toLocaleString('id-ID')+' baris cocok · '+Number(result.unmatchedProducts||0)+' nama belum cocok.');
         await nextPaint();
         const freshHost=$('affiliate-grid-range')?.closest('section')||$('affiliate-grid-body')?.parentElement||section||host;
         renderAffiliateRecommendations(freshHost,result,{
@@ -1616,7 +1650,9 @@
           duplicateRows:result.duplicateRows,
           resultChanged:changed,
           hadPreviousResult:!!previousSignature,
-          elapsedMs:Date.now()-started
+          elapsedMs:Date.now()-started,
+          aiModel:aiData.model||'Gemini',
+          aiRecommendations:true
         });
       }catch(error){
         refresh.disabled=false;
