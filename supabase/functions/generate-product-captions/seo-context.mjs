@@ -18,7 +18,7 @@ export function inferProductSeoContext(productName, description = "") {
     return {
       category: "komponen sepeda",
       phrases: [
-        "freehub sepeda, komponen roda belakang",
+        "komponen roda belakang sepeda",
         "sparepart sepeda, servis dan perawatan sepeda",
         "komponen sepeda untuk kebutuhan gowes"
       ],
@@ -33,7 +33,7 @@ export function inferProductSeoContext(productName, description = "") {
     return {
       category: "perkakas dan peralatan kerja",
       phrases: [
-        "perkakas Tekiro, peralatan bengkel",
+        "perkakas bengkel, peralatan mekanik",
         "tools bengkel, kebutuhan servis dan perawatan",
         "alat kerja mekanik, perlengkapan workshop"
       ],
