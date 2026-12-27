@@ -1231,9 +1231,20 @@
     if(index>0) notes.unshift(notes.splice(index,1)[0]);
     progressData.__notesOrder=notes.map(note=>String(note.id));
   }
+  function affiliateGridHasUpcomingAssignment(noteId, mapping) {
+    const id=String(noteId), source=mapping||affiliateGridProductNoteMap();
+    const today=new Date();today.setHours(12,0,0,0);
+    const todayKey=affiliateGridDateKey(today);
+    return Object.keys(source).some(key=>{
+      const match=key.match(/^(\\d{4}-\\d{2}-\\d{2})_[A-E]$/);
+      return !!match && match[1]>=todayKey && String(source[key])===id;
+    });
+  }
   function affiliateGridRestoreUnassignedNote(noteId) {
     const id=String(noteId), mapping=affiliateGridProductNoteMap();
-    if(Object.values(mapping).some(value=>String(value)===id)) return;
+    // Past-day mappings are retained as history, but must not prevent restoring
+    // Catatan after the product is removed from all current/future schedules.
+    if(affiliateGridHasUpcomingAssignment(id,mapping)) return;
     const snapshots=affiliateGridNoteOrderSnapshots();
     if(!Object.prototype.hasOwnProperty.call(snapshots,id)) return;
     const notes=getNotes(), current=notes.findIndex(note=>String(note.id)===id);
