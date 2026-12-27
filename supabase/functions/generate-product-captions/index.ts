@@ -83,7 +83,7 @@ function safeShopee(value: unknown, productName: string, variationIndex: number,
   const addTag = (candidate: unknown) => {
     const tag = String(candidate || "").trim();
     const isApprovedShopeeReference = shopeeReferenceTags.some((allowed) => allowed.toLowerCase() === tag.toLowerCase());
-    if (!tag || tag.length > 22 || !/^#[\\p{L}\\p{N}_]+$/u.test(tag) || (/shopee/i.test(tag) && !isApprovedShopeeReference) || (!isApprovedShopeeReference && riskyClaims.test(tag))) return;
+    if (!tag || tag.length > 22 || !/^#[\\p{L}\\p{N}_]+$/u.test(tag) || (/shopee/i.test(tag) && !isApprovedShopeeReference) || /tik[\\s-]?tok/i.test(tag) || (!isApprovedShopeeReference && riskyClaims.test(tag))) return;
     if (selectedTags.some((existing) => existing.toLowerCase() === tag.toLowerCase())) return;
     const nextLength = selectedTags.join(" ").length + (selectedTags.length ? 1 : 0) + tag.length;
     if (minimumBodyLength + 1 + nextLength > 150) return;
@@ -220,7 +220,7 @@ Deno.serve(async (req: Request) => {
     const parsed = parseJson(raw);
     const shopee = Array.isArray(parsed.shopee) ? parsed.shopee.slice(0, 3).map((value: unknown, index: number) => safeShopee(value, productName, index, parsed.keywords && parsed.keywords.shopee, description)) : [];
     const tiktok = Array.isArray(parsed.tiktok) ? parsed.tiktok.slice(0, 3).map((value: unknown, index: number) => safeTikTok(value, productName, parsed.keywords && parsed.keywords.tiktok, description, index)) : [];
-    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= productNamePhrase(productName).length && containsProductName(captionBody, productName) && tags.length >= 1 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && (!/shopee/i.test(tag) || shopeeReferenceTags.some((allowed) => allowed.toLowerCase() === tag.toLowerCase()))); });
+    const shopeeValid = shopee.every((v: string) => { const captionBody = v.split(/\s+#/)[0].trim(); const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; return v.length <= 150 && captionBody.length >= productNamePhrase(productName).length && containsProductName(captionBody, productName) && tags.length >= 1 && tags.length <= 5 && tags.every((tag) => tag.length <= 22 && (!/shopee/i.test(tag) || shopeeReferenceTags.some((allowed) => allowed.toLowerCase() === tag.toLowerCase()))) && !/tik[\\s-]?tok/i.test(v); });
     const tiktokValid = tiktok.every((v: string) => { const tags = v.match(/#[\p{L}\p{N}_]+/gu) || []; const captionBody = v.split(/\s+#/)[0].trim(); return containsProductName(captionBody, productName) && tags.length === 5 && tags.every((tag) => tag.length <= 22 && !/shopee/i.test(tag)) && !/shopee/i.test(v); });
     const distinctBodies = (items: string[]) => new Set(items.map((v) => v.split(/\s+#/)[0].toLocaleLowerCase("id").replace(/[^\p{L}\p{N}]+/gu, " ").trim())).size === 3;
     if (shopee.length !== 3 || tiktok.length !== 3 || shopee.some((v: string) => !v) || tiktok.some((v: string) => !v) || !shopeeValid || !tiktokValid || !distinctBodies(shopee) || !distinctBodies(tiktok)) {
